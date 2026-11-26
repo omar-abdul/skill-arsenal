@@ -11,11 +11,12 @@ import { installLocalSkill } from "../application/install-local.js";
 import { gitCloneUrl } from "../git/source.js";
 import { listGlobalSkills, listInstalledProjectSkills } from "../application/list-skills.js";
 import { searchGlobalSkills } from "../application/search-skills.js";
-import { invalidArguments } from "../domain/errors.js";
+import { invalidArguments, notFound } from "../domain/errors.js";
 import { createLibrary } from "../library/store.js";
 import { resolveProjectDir } from "../project/root.js";
 import type { Runtime } from "../runtime.js";
 import { resolveArsenalHome } from "../storage/home.js";
+import { isBareSkillName, resolveBareSkillName } from "../sources/resolve-name.js";
 
 type GlobalOptions = {
   json?: boolean;
@@ -86,29 +87,55 @@ export function registerCommands(program: Command, runtime: Runtime): void {
           const skillId = options.skill;
           const replace = options.replace === true;
           const localPath = path.resolve(runtime.cwd, source);
-          const useLocal = await isLocalDirectory(localPath, source);
-          const installed = useLocal
-            ? await installLocalSkill({
-                home,
-                source: localPath,
-                replace,
-                ...(skillId !== undefined ? { skillId } : {}),
+          const named = isBareSkillName(source)
+            ? await resolveBareSkillName(source, {
+                cwd: runtime.cwd,
+                env: runtime.env,
+                fetch: globalThis.fetch,
               })
-            : await installGitSkill({
-                home,
-                url: requireGitUrl(source),
-                replace,
-                ...(skillId !== undefined ? { skillId } : {}),
-                ...(options.ref !== undefined ? { ref: options.ref } : {}),
-              });
+            : null;
+          if (named !== null && named.git === undefined && named.directory === undefined) {
+            throw notFound(`No skill named ${source} was found.`);
+          }
+          const installed =
+            named?.git !== undefined
+              ? await installGitSkill({
+                  home,
+                  url: named.git.url,
+                  skillId: skillId ?? named.git.skillId,
+                  replace,
+                  ...(options.ref !== undefined ? { ref: options.ref } : {}),
+                })
+              : named?.directory !== undefined
+                ? await installLocalSkill({
+                    home,
+                    source: named.directory,
+                    replace,
+                    ...(skillId !== undefined ? { skillId } : {}),
+                  })
+                : (await isLocalDirectory(localPath, source))
+                  ? await installLocalSkill({
+                      home,
+                      source: localPath,
+                      replace,
+                      ...(skillId !== undefined ? { skillId } : {}),
+                    })
+                  : await installGitSkill({
+                      home,
+                      url: requireGitUrl(source),
+                      replace,
+                      ...(skillId !== undefined ? { skillId } : {}),
+                      ...(options.ref !== undefined ? { ref: options.ref } : {}),
+                    });
           return {
             human: `${installed.status} ${installed.id} ${installed.contentHash}\n`,
-            warnings: installed.warnings,
+            warnings: [...(named?.warnings ?? []), ...installed.warnings],
             data: {
               id: installed.id,
               status: installed.status,
               contentHash: installed.contentHash,
               source: installed.source,
+              ...(named !== null ? { via: named.via } : {}),
             },
           };
         });

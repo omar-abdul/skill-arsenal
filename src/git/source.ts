@@ -67,6 +67,9 @@ export function gitCloneUrl(source: string): string | null {
   ) {
     return `https://${parts.join("/")}`;
   }
+  if (parts.length === 2 && parts.every((part) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part))) {
+    return `https://github.com/${parts[0]}/${parts[1]}`;
+  }
   return null;
 }
 

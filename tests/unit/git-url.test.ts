@@ -11,6 +11,9 @@ describe("gitCloneUrl", () => {
       "git@github.com:example/skills.git",
     );
     expect(gitCloneUrl("github.com/example/skills")).toBe("https://github.com/example/skills");
+    expect(gitCloneUrl("vercel-labs/agent-skills")).toBe(
+      "https://github.com/vercel-labs/agent-skills",
+    );
     expect(gitCloneUrl("file:///tmp/skills")).toBe("file:///tmp/skills");
   });
 

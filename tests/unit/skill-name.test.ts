@@ -1,0 +1,94 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { ArsenalError } from "../../src/domain/errors.js";
+import { resolveBareSkillName } from "../../src/sources/resolve-name.js";
+
+const catalog = {
+  skills: [
+    {
+      source: "other/skills",
+      skillId: "find-skills",
+      name: "find-skills",
+      installs: 10,
+    },
+    {
+      source: "vercel-labs/skills",
+      skillId: "find-skills",
+      name: "find-skills",
+      installs: 100,
+    },
+    {
+      source: "skills.example",
+      skillId: "find-skills",
+      name: "find-skills",
+      installs: 1000,
+    },
+  ],
+};
+
+function fetchCatalog(body: unknown): typeof fetch {
+  return async () =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+}
+
+describe("resolveBareSkillName", () => {
+  it("uses the most-installed GitHub match from the Vercel skills catalog", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
+    await mkdir(path.join(cwd, "skills", "find-skills"), { recursive: true });
+    await writeFile(
+      path.join(cwd, "skills", "find-skills", "SKILL.md"),
+      "---\nname: find-skills\ndescription: local\n---\n",
+      "utf8",
+    );
+
+    const resolved = await resolveBareSkillName("find-skills", {
+      cwd,
+      env: {},
+      fetch: fetchCatalog(catalog),
+    });
+
+    expect(resolved.via).toBe("vercel-skills");
+    expect(resolved.git).toEqual({
+      url: "https://github.com/vercel-labs/skills",
+      skillId: "find-skills",
+    });
+    expect(resolved.warnings[0]).toContain("vercel-labs/skills");
+  });
+
+  it("falls back to ./skills/<name> when the catalog has no exact match", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
+    const skill = path.join(cwd, "skills", "local-only");
+    await mkdir(skill, { recursive: true });
+    await writeFile(
+      path.join(skill, "SKILL.md"),
+      "---\nname: local-only\ndescription: local\n---\n",
+    );
+
+    const resolved = await resolveBareSkillName("local-only", {
+      cwd,
+      env: {},
+      fetch: fetchCatalog({ skills: [] }),
+    });
+
+    expect(resolved.via).toBe("local-skills");
+    expect(resolved.directory).toBe(skill);
+  });
+
+  it("fails when neither the catalog nor a local skill folder has the name", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
+    await expect(
+      resolveBareSkillName("missing", {
+        cwd,
+        env: {},
+        fetch: async () => {
+          throw new Error("offline");
+        },
+      }),
+    ).rejects.toBeInstanceOf(ArsenalError);
+  });
+});
