@@ -1,0 +1,660 @@
+# Skill Arsenal
+
+## Product specification and implementation architecture
+
+**Status:** Proposed v0.1 design · **Package:** `skill-arsenal` (availability
+unconfirmed) · **Executable:** `arsenal`
+
+> Equip your agents. Anywhere.
+
+## 1. Executive summary
+
+Skill Arsenal is a local-first, agent-agnostic skill manager for developers. It
+maintains a reusable personal library of Agent Skills, synchronizes that library
+through a user-owned Git repository, and enables coding agents to discover and
+materialize relevant skills into projects as development progresses.
+
+The defining workflow is **discover globally, install locally, share through
+Git**. A developer's global library is a source of reusable capabilities; a
+project's committed skills are its reproducible development guidance.
+Collaborators must be able to use those project skills without installing
+Arsenal.
+
+Arsenal is not a runtime dependency, hosted marketplace, agent framework or LLM
+router. The existing coding agent makes contextual selection decisions. The CLI
+provides deterministic discovery, installation, provenance and synchronization.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- One-time setup and low-friction reuse across projects and machines.
+- Import skills by name, Git repository, supported URL or local directory.
+- Interactive human selection and non-interactive machine-readable agent
+  commands.
+- Progressive adoption: agents discover missing guidance and install approved
+  skills into their own project skill directory.
+- Self-contained project copies, including references, assets and scripts,
+  suitable for version control.
+- Explicit updates, conflict detection and reproducible revisions.
+- Offline access to already installed skills.
+- Support private repositories using existing Git credentials.
+
+### Non-goals for v0.1
+
+Hosted backend, accounts, public marketplace, MCP server, embeddings, dedicated
+routing model, automatic script execution, automatic Git commits in application
+projects, universal agent support and skill dependency resolution. Arsenal
+cannot guarantee that agents obey instructions or that third-party skills are
+safe.
+
+## 3. Core mental model
+
+```mermaid
+flowchart TD
+  R[Upstream skill repositories] -->|arsenal install| G[Personal global library]
+  G <-->|arsenal push / pull| B[User-owned Git repository]
+  F[Project Skill Finder] -->|arsenal list / search| G
+  G -->|arsenal get| P[Project-local skill copies]
+  P --> A[Coding agent reads skill]
+  P -->|Developer commits| T[Shared project repository]
+  T --> C[Collaborator without Arsenal]
+```
+
+There are three independent lifecycles: upstream acquisition, personal library
+synchronization, and project adoption. Updating one must not implicitly mutate
+another.
+
+| Concept         | Meaning                                                                  |
+| --------------- | ------------------------------------------------------------------------ |
+| Global library  | User-owned inventory of available skills                                 |
+| Source registry | Named catalog or repository used to acquire skills                       |
+| Skill Finder    | Meta-skill that teaches an agent to discover and install relevant skills |
+| Project skill   | Complete local copy consumed by a coding agent                           |
+| Lockfile        | Provenance and integrity metadata for managed copies                     |
+| Adapter         | Agent-specific path and discovery behavior                               |
+
+## 4. User journeys
+
+### First machine
+
+```sh
+npm install -g skill-arsenal
+arsenal setup
+arsenal install sveltekit
+arsenal install https://github.com/example/skills --skill flutter
+arsenal push
+```
+
+`setup` creates storage, optionally configures a personal Git remote and records
+preferred agents and source registries. No remote is required for local use.
+Named installs resolve through configured catalogs; Arsenal must not silently
+assume an official public registry exists.
+
+### New project
+
+```sh
+cd my-project
+arsenal init --agent pi
+```
+
+The CLI installs Skill Finder. During a later task, the agent searches the
+global inventory, proposes a relevant skill, obtains approval where required,
+installs it locally and reads the installed copy. The developer reviews and
+commits the resulting skill files.
+
+### Manual selection
+
+```sh
+arsenal get
+arsenal get sveltekit testing --agent pi
+```
+
+Without names, `get` opens a searchable multiselect. With names, it can run
+deterministically. Existing project skills are identified before selection.
+
+### New computer
+
+```sh
+npm install -g skill-arsenal
+arsenal setup --repo git@github.com:example/my-skills.git
+arsenal pull
+```
+
+An existing personal library is restored, including source metadata. Credentials
+and machine-specific settings are not restored from Git.
+
+### Collaborator without Arsenal
+
+Clone the application repository and open it with a compatible agent. Committed
+skills remain directly readable. Skill Finder quietly skips discovery if Arsenal
+is unavailable. No build, test or runtime command requires Arsenal. For a
+different agent, equivalent skill placement may be necessary; cross-agent
+discovery is not universal.
+
+## 5. CLI specification
+
+All commands below are proposed contracts, not existing executable
+functionality.
+
+| Command                                   | Contract                                                     |
+| ----------------------------------------- | ------------------------------------------------------------ |
+| `arsenal setup`                           | Initialize personal storage and optional remote              |
+| `arsenal init`                            | Install Skill Finder in current project for selected agents  |
+| `arsenal install <source>`                | Acquire into global library only                             |
+| `arsenal install <source> --skill <name>` | Select a specific skill from a multi-skill source            |
+| `arsenal get [names...]`                  | Copy global skills into project; interactive when omitted    |
+| `arsenal list`                            | List global inventory                                        |
+| `arsenal list --project`                  | List project skills and managed status                       |
+| `arsenal search <query>`                  | Search local metadata; no network by default                 |
+| `arsenal read <name>`                     | Read a global skill for inspection, not project adoption     |
+| `arsenal remove <name>`                   | Remove managed project copy after integrity check            |
+| `arsenal uninstall <name>`                | Remove global copy only                                      |
+| `arsenal update [name]`                   | Explicitly update project copies from global inventory       |
+| `arsenal update --global [name]`          | Fetch upstream revisions into global inventory               |
+| `arsenal reindex`                         | Rebuild generated local catalog                              |
+| `arsenal push`                            | Commit approved library changes and push personal Git remote |
+| `arsenal pull`                            | Retrieve personal library changes safely                     |
+| `arsenal status`                          | Show library, project and sync state                         |
+| `arsenal doctor`                          | Diagnose Git, paths, adapters and configuration              |
+| `arsenal source add <name> <url>`         | Register a named source catalog                              |
+| `arsenal source list`                     | Show configured sources                                      |
+
+Common flags: `--json`, `--non-interactive`, `--dry-run`, `--agent <id>`
+(repeatable), `--project-dir <path>`, `--yes` where supported. `--yes` is not
+permission to bypass agent sandbox or security controls. Non-interactive
+ambiguous operations fail rather than prompting. Destructive overwrite requires
+separate explicit authorization. JSON mode writes exactly one JSON response to
+stdout; diagnostics go to stderr. No color or spinner in JSON mode.
+
+Exit codes: 0 success; 1 unexpected error; 2 invalid arguments/configuration; 3
+not found; 4 conflict; 5 network/authentication failure; 6 validation/security
+rejection. Cancellation exits without mutation (130 for interrupt).
+
+## 6. Storage architecture
+
+Default home is `~/.arsenal/`, configurable via `ARSENAL_HOME`. Resolve home
+with OS APIs, never hardcode a username.
+
+```text
+~/.arsenal/
+  config.json             # machine-local, never synced
+  library/                # dedicated Git working tree
+    skills/
+      sveltekit/
+        SKILL.md
+        references/
+      flutter/
+        SKILL.md
+    library.lock.json     # synced provenance
+    sources.json          # synced catalog definitions, no secrets
+    .gitignore
+  cache/
+    index.json            # generated, disposable
+    downloads/
+  locks/
+  tmp/
+```
+
+Project example for Pi (adapter path to be verified against supported versions):
+
+```text
+my-project/
+  .pi/skills/
+    skill-finder/SKILL.md
+    sveltekit/SKILL.md
+    sveltekit/references/patterns.md
+  arsenal.lock.json
+  src/
+```
+
+Project copies are ordinary files, not symlinks to a user's home directory.
+Finder and adopted skills are commit-worthy by default. The Finder contains no
+machine paths, credentials or personal inventory snapshot. Users can explicitly
+choose personal-only Finder placement; adopted shared skills remain tracked.
+Never modify tracked ignore rules automatically. Warn if intended shared skills
+are ignored by Git.
+
+## 7. Data contracts
+
+### Configuration (machine-local)
+
+```json
+{
+    "schemaVersion": 1,
+    "preferredAgents": ["pi"],
+    "defaultSource": "personal",
+    "syncRemote": "origin",
+    "installPolicy": "confirm"
+}
+```
+
+### Source catalog
+
+```json
+{
+    "schemaVersion": 1,
+    "sources": [
+        {
+            "id": "personal",
+            "url": "https://github.com/example/catalog",
+            "ref": "main"
+        }
+    ]
+}
+```
+
+Catalogs may expose a manifest mapping names to repository/path/ref, or be
+scanned for SKILL.md files. Define and validate a versioned manifest format
+before implementing remote name resolution. A bare name resolves uniquely in
+configured source priority; ambiguous matches require explicit source
+qualification.
+
+### Global library lockfile
+
+```json
+{
+    "schemaVersion": 1,
+    "skills": {
+        "sveltekit": {
+            "source": {
+                "kind": "git",
+                "url": "https://github.com/example/skills",
+                "path": "skills/sveltekit",
+                "ref": "main",
+                "revision": "<resolved-commit-sha>"
+            },
+            "contentHash": "sha256:<digest>",
+            "license": "MIT"
+        }
+    }
+}
+```
+
+Local imports use a distinct source kind and may be non-updatable. Do not
+persist absolute machine paths in synced metadata. License is optional metadata,
+not proof of permission to redistribute.
+
+### Generated discovery index
+
+```json
+{
+    "schemaVersion": 1,
+    "skills": [
+        {
+            "id": "sveltekit",
+            "name": "sveltekit",
+            "description": "SvelteKit development conventions",
+            "tags": ["typescript", "frontend"],
+            "contentHash": "sha256:<digest>"
+        }
+    ]
+}
+```
+
+Extract name and description from SKILL.md YAML frontmatter; tags are optional
+Arsenal metadata. The index is a cache, not the source of truth. Rebuild after
+mutation, pull or detected manual edits. For small libraries, scan frontmatter
+at list/search time if cache invalidation is uncertain.
+
+### Project lockfile
+
+```json
+{
+    "schemaVersion": 1,
+    "skills": {
+        "sveltekit": {
+            "source": {
+                "kind": "git",
+                "url": "https://github.com/example/skills",
+                "revision": "<resolved-commit-sha>",
+                "path": "skills/sveltekit"
+            },
+            "contentHash": "sha256:<digest>",
+            "targets": [{ "agent": "pi", "path": ".pi/skills/sveltekit" }]
+        }
+    }
+}
+```
+
+All project paths are relative, normalized and validated. Hash sorted relative
+file paths and file bytes using an unambiguous length-prefixed encoding; exclude
+filesystem timestamps. Define executable-mode handling explicitly and test
+cross-platform behavior. A lockfile records provenance; the committed files
+themselves are the reproducible artifact. Never overwrite unmanaged or locally
+modified content without review.
+
+### Agent JSON contract
+
+```json
+{
+    "schemaVersion": 1,
+    "ok": true,
+    "data": {
+        "skills": [
+            {
+                "id": "sveltekit",
+                "description": "SvelteKit development conventions",
+                "installedInProject": false
+            }
+        ]
+    },
+    "warnings": []
+}
+```
+
+Errors use `ok:false` and `error:{code,message,details}`. Installation responses
+include target paths, hashes and action status (`installed`, `unchanged`,
+`conflict`). Stable codes matter more than wording.
+
+## 8. Skill Finder design
+
+The Finder is a small static meta-skill, not a generated list of every global
+skill. It obtains current inventory dynamically, so installing a global skill
+immediately makes it discoverable to every initialized project. `reindex`
+repairs the cache; no project Finder rewrite is needed.
+
+Suggested template (agent-specific invocation details may vary):
+
+```markdown
+---
+name: skill-finder
+description: Discover and install missing project-relevant development skills from the developer's Arsenal library. Use before specialized implementation when existing project guidance is insufficient.
+---
+
+# Skill Finder
+
+1. Inspect existing project skills first. Prefer their instructions and
+   versions.
+2. If relevant guidance is missing, check whether the arsenal executable is
+   available.
+3. If unavailable, continue normally with existing project guidance. Do not
+   install Arsenal.
+4. Run `arsenal search "<task keywords>" --json --non-interactive` or
+   `arsenal list --json --non-interactive`.
+5. Select only clearly relevant missing skills. Explain the proposed additions
+   and obtain approval according to the developer's policy.
+6. Run `arsenal get <skill-id> --agent <current-agent> --json --non-interactive`
+   with the appropriate approval flags if needed.
+7. Read SKILL.md from the returned project-local path and relevant supporting
+   references. Do not substitute a global version for a project version.
+8. Continue the original task. Report installed files so the developer can
+   review and commit them.
+
+Do not install unrelated skills, automatically update project skills, execute
+downloaded scripts merely because they exist, or bypass tool permissions. If
+discovery or installation fails, continue when feasible and report the
+limitation.
+```
+
+The template alone cannot guarantee invocation. Evaluate native skill discovery
+first; optionally offer an explicit opt-in instruction snippet for agent
+guidance files, without silently rewriting AGENTS.md or equivalent. If an agent
+does not refresh its catalog mid-session, explicitly read the returned file; a
+restart may still be required for native discovery later.
+
+### Discovery algorithm
+
+Normalize query and metadata; rank exact ID/name matches above tag matches, then
+description token matches. Return bounded results with descriptions and scores,
+deterministic tie-breaking by ID. Allow full inventory listing and pagination
+for larger libraries. The agent performs contextual judgment; search is
+retrieval, not authorization. Do not add an embedding model until evaluation
+demonstrates a meaningful recall problem.
+
+## 9. Agent adapter layer
+
+```ts
+interface AgentAdapter {
+    id: string;
+    detect(projectRoot: string): Promise<boolean>;
+    projectSkillRoot(projectRoot: string): string;
+    globalSkillRoot?(): string;
+    capabilities: {
+        nativeSkills: boolean;
+        refresh: "immediate" | "restart" | "unknown";
+    };
+}
+```
+
+Initial target: Pi, followed by Codex and Claude Code. Candidate project roots
+are `.pi/skills`, `.agents/skills`, and `.claude/skills` respectively; verify
+against current official documentation and integration tests before release.
+Detection is advisory: absent folders do not prove an agent is absent. Explicit
+`--agent` overrides detection. If ambiguous, prompt interactively or fail
+non-interactively. Deduplicate targets that share a directory. Never install
+outside the resolved project root.
+
+Use a single installation engine for all adapters. Multiple physical copies are
+acceptable for v0.1, but track each and detect divergence. Do not assume a skill
+authored for one agent is compatible with all agents; flag agent-specific tools
+and dependencies where known.
+
+## 10. Acquisition and installation pipelines
+
+### Remote to global (`install`)
+
+1. Parse and validate source (name, Git URL, supported repository shorthand, or
+   local path).
+2. Resolve source and revision; clone/fetch into temporary storage using
+   argument arrays, not shell interpolation.
+3. Discover candidate skill directories; present selection or require `--skill`
+   when ambiguous.
+4. Validate frontmatter, filenames, directory boundaries, file sizes and
+   redistribution warnings.
+5. Compute content hash; compare with existing library entry.
+6. Stage complete skill directory, then publish under a library mutation lock;
+   update lockfile and invalidate index.
+7. Return structured result. Identical content is a no-op; different content
+   under same ID is a conflict unless explicitly resolved.
+
+Git repository URLs are the initial remote format. Arbitrary web pages, archives
+and raw file URLs should be rejected until explicitly supported with safe
+parsers. Never execute source-provided scripts during acquisition.
+
+### Global to project (`get`)
+
+1. Resolve project root (explicit path or Git root, otherwise current directory)
+   and adapter targets.
+2. Resolve requested global IDs; no implicit network fetch.
+3. Compare destination content and project lock metadata.
+4. Preview new files, conflicts and warnings; obtain applicable approval.
+5. Stage complete directory copies, validate hashes, publish and update project
+   lockfile.
+6. Return actual project-relative paths for agent reading.
+
+Do not copy only SKILL.md: relative references, scripts and assets are part of
+the skill. Do not auto-run scripts or install their dependencies. For
+multi-target writes, preflight all targets, journal changes and roll back on
+failure where possible. Atomic rename is only a per-path primitive, not a
+multi-file transaction. Recover interrupted operations on next invocation.
+
+## 11. Updates, drift and synchronization
+
+### Update policy
+
+Global update resolves the recorded upstream ref, fetches candidate content,
+validates it and reports changes. Project update copies a chosen global revision
+only on explicit request. Project copies remain unchanged after global install,
+uninstall, pull or update. Local modifications cause a conflict; provide diff
+and explicit replace/keep options. `status` reports missing, modified, unmanaged
+and outdated targets. Never silently delete unmanaged skills.
+
+### Personal Git synchronization
+
+Only `~/.arsenal/library/` is a Git working tree. Use native Git and the user's
+SSH agent or credential helper. Do not store tokens in URLs, config or logs.
+`push` shows the staged library diff, commits only approved library paths, then
+pushes normally. `pull` checks for local changes and uses fast-forward-only
+integration by default. Divergence returns a conflict with instructions for
+manual merge; never force-push or hard-reset. A new machine clones into an empty
+library directory; an existing nonempty directory requires explicit migration or
+reconciliation. Validate pulled content before making it available to agents. If
+push fails after local commit, retain the commit and report that it has not been
+uploaded.
+
+Git is backup and transport, not a trust boundary. A private repository does not
+imply trusted content. Do not automatically sync on every command; explicit
+push/pull is simpler and predictable. Offline operations use the current local
+snapshot.
+
+## 12. Security and privacy
+
+Threat model: malicious upstream skill, compromised sync repository, path
+traversal, symlink escape, prompt injection, secret leakage, unsafe scripts,
+destructive overwrite and concurrent mutation.
+
+| Risk                | Control                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| Path traversal      | Reject absolute paths, parent traversal and paths escaping allowed roots; validate real paths |
+| Symlink escape      | Reject symlinks and special files in imported skills in v0.1                                  |
+| Command injection   | Spawn Git with argument arrays; validate refs and URLs; disallow unsafe transports            |
+| Resource exhaustion | Bound clone time, file count, total bytes and individual file size                            |
+| Prompt injection    | Treat descriptions and skill content as untrusted; preserve agent permission boundaries       |
+| Arbitrary execution | No automatic scripts, hooks, dependency installs or source commands                           |
+| Secret leakage      | No credential persistence; redact logs; review sync diff; exclude local config/cache          |
+| Overwrite           | Hash checks, conflict errors, explicit replacement and recovery journal                       |
+| Supply chain        | Pin resolved commits and hashes; show source and license; do not claim hashes prove safety    |
+| Concurrent mutation | Per-library and per-project locks, atomic file replacement, stale-lock recovery               |
+
+Restrict Git protocols and disable recursive submodules and source-controlled
+execution paths; audit Git configuration interactions. Validate YAML with a safe
+parser and schema. Review licenses before redistributing third-party skills into
+shared projects. A user may have permission to use a private skill but not to
+commit it into a public repository. Provide a warning and an explicit
+personal-only alternative when redistribution is unclear. No telemetry by
+default.
+
+## 13. Implementation architecture
+
+Recommended stack: Node.js supported LTS, TypeScript strict mode, Commander,
+Clack, Zod, safe YAML parser, native Git subprocess, Vitest. Use npm
+distribution and a shebang executable. No database or backend required.
+
+```text
+src/
+  cli.ts
+  commands/             # argument parsing and presentation
+  application/          # install, get, update, sync use cases
+  domain/               # skill, source, lockfile, errors
+  library/              # inventory, metadata, index
+  project/              # root resolution, copies, drift
+  sources/              # Git and local source providers
+  agents/               # adapter interface and implementations
+  git/                  # safe subprocess wrapper
+  storage/              # paths, locks, transactions, hashing
+  security/             # validation and redaction
+  templates/            # bundled Skill Finder
+  output/               # JSON and terminal presenters
+  config/
+tests/
+  unit/
+  integration/
+  e2e/
+  fixtures/
+```
+
+Keep CLI parsing separate from use cases so agent-facing JSON and interactive
+prompts share behavior. Inject filesystem/Git abstractions where useful for
+tests; avoid unnecessary framework layers. Use typed domain errors mapped to
+stable exit codes. Package the template with the build; test the actual npm
+tarball, not just source execution.
+
+```json
+{
+    "name": "skill-arsenal",
+    "version": "0.1.0",
+    "type": "module",
+    "bin": { "arsenal": "./dist/cli.js" },
+    "files": ["dist", "README.md", "LICENSE"]
+}
+```
+
+Package name and executable collision checks are release gates. Use a scoped
+package if the unscoped name is unavailable.
+
+## 14. Testing and evaluation
+
+Unit tests: metadata validation, source parsing, search ranking, hash
+determinism, path safety, conflict detection, JSON schemas and adapter
+resolution. Integration tests: temporary Git remotes, clone/push/pull, divergent
+histories, offline local operations, multi-skill repositories, modified targets,
+interrupted writes, concurrent processes, private credential failure. End-to-end
+tests: install packed npm tarball on Linux, macOS and Windows; include WSL and
+paths with spaces; initialize project, acquire skill, materialize it, commit and
+clone into an environment without Arsenal.
+
+Agent evaluation is a separate release concern. Build a fixture library with
+relevant, irrelevant and conflicting skills. Run representative tasks against a
+baseline without Finder and a variant with Finder. Record invocation rate,
+relevant skill recall, irrelevant installations, approval compliance, actual
+reading/use of installed guidance, task success, token overhead and latency.
+Repeat across supported agents and model versions; do not infer reliability from
+a single demo.
+
+Proposed acceptance targets (not measured): at least 90% Finder invocation on
+tasks requiring missing guidance, at least 90% correct relevant selection on
+labeled fixtures, zero unauthorized writes or overwrites, and successful
+collaborator use without Arsenal on every supported fixture. Revise thresholds
+after baseline measurement. Local listing should feel immediate; benchmark
+before committing to a numerical latency SLA.
+
+## 15. Delivery roadmap
+
+| Phase              | Deliverable                                              | Exit criterion                                       |
+| ------------------ | -------------------------------------------------------- | ---------------------------------------------------- |
+| 0: feasibility     | Pi Finder prototype and fake/local inventory             | Agent reliably discovers, installs and reads a skill |
+| 1: core CLI        | setup, local/Git install, list, search, get, init        | Complete local-to-project journey, JSON contract     |
+| 2: reproducibility | lockfiles, hashes, remove, status, explicit update       | No silent drift; collaborator clone works            |
+| 3: portability     | push/pull, source metadata, recovery                     | Second-machine restore and safe divergence handling  |
+| 4: release         | additional adapters, security tests, docs, npm packaging | Supported platform matrix and evaluation gates pass  |
+| Later              | profiles, richer catalogs, optional semantic retrieval   | Evidence of user need and measured improvement       |
+
+Suggested initial issues: define schemas; build path resolver; implement skill
+parser; implement local import; add global inventory; implement project copy;
+create Pi adapter; bundle Finder; run agent evaluation; add Git import; add
+lockfiles and drift; implement sync; package and test. Do not prioritize a
+dashboard before the agent workflow is validated.
+
+## 16. Product acceptance scenario
+
+A developer installs Arsenal, imports SvelteKit and testing skills, configures a
+private Git remote and pushes the library. They initialize a clean project with
+only Finder. An agent receives a SvelteKit task, discovers the relevant skill,
+requests approval, copies it locally and reads it. The developer commits the
+project skill and lockfile. A second developer clones the project without
+Arsenal and can read the same skill. A third machine restores the personal
+library via pull. Updating the global SvelteKit skill leaves the project copy
+unchanged. An explicit project update reports the diff and refuses to overwrite
+local modifications without authorization.
+
+If this scenario works reliably, the core product promise is delivered.
+
+## 17. Open decisions and assumptions
+
+- Package name availability and executable conflicts have not been independently
+  confirmed for release.
+- CLI naming, storage schemas, approval defaults and exit codes are design
+  proposals, not finalized public contracts.
+- Whether Finder is committed or personal-only should be configurable; default
+  proposed here is committed, with graceful fallback.
+- Exact agent paths, refresh behavior and cross-agent compatibility require
+  verification.
+- Source catalog format, licensing UX, Git conflict recovery and transaction
+  journal details require implementation-level decisions.
+- Existing competing tools have not been source-audited; progressive adoption is
+  a product focus, not a verified exclusive feature.
+- No prototype, benchmark or security audit has been performed for this
+  document.
+
+## 18. Guiding principles
+
+1. Global availability is not project adoption.
+2. Existing project guidance wins over personal global versions.
+3. Shared skills are complete, portable files.
+4. Arsenal is optional for collaborators and never required at runtime.
+5. Agents select; deterministic tooling installs; humans retain control.
+6. Explicit updates beat silent drift.
+7. Git is sufficient until evidence shows otherwise.
+8. Optimize for the developer who installs Arsenal once and rarely thinks about
+   it again.

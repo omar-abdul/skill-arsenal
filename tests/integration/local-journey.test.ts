@@ -1,0 +1,177 @@
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ExitCode } from "../../src/domain/exit-codes.js";
+import { run } from "../../src/run.js";
+import type { Runtime } from "../../src/runtime.js";
+
+const directories: string[] = [];
+
+async function tempDir(): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), "arsenal-"));
+  directories.push(directory);
+  return directory;
+}
+
+function capture(
+  home: string,
+  cwd: string,
+): { runtime: Runtime; io: { out: string; err: string } } {
+  const io = { out: "", err: "" };
+  const runtime: Runtime = {
+    cwd,
+    env: { ARSENAL_HOME: home },
+    stdout: (text) => {
+      io.out += text;
+    },
+    stderr: (text) => {
+      io.err += text;
+    },
+  };
+  return { runtime, io };
+}
+
+async function writeSkill(directory: string, description: string): Promise<void> {
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    path.join(directory, "SKILL.md"),
+    `---\nname: sveltekit\ndescription: ${description}\ntags:\n  - frontend\n---\n\n# SvelteKit\n`,
+    "utf8",
+  );
+  await mkdir(path.join(directory, "references"), { recursive: true });
+  await writeFile(
+    path.join(directory, "references", "patterns.md"),
+    "use load functions\n",
+    "utf8",
+  );
+}
+
+afterEach(async () => {
+  const { rm } = await import("node:fs/promises");
+  await Promise.all(
+    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+  );
+});
+
+describe("local library journey", () => {
+  it("installs a local skill and copies it into a project without tracking the global edit", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "sveltekit");
+    await writeSkill(source, "SvelteKit conventions");
+    const { runtime, io } = capture(home, project);
+
+    expect(await run(["node", "arsenal", "setup", "--json", "--agent", "pi"], runtime)).toBe(
+      ExitCode.success,
+    );
+    const setup = JSON.parse(io.out) as { ok: boolean; data: { created: boolean } };
+    expect(setup.ok).toBe(true);
+    expect(setup.data.created).toBe(true);
+    io.out = "";
+
+    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({
+      ok: true,
+      data: { id: "sveltekit", status: "installed" },
+    });
+    io.out = "";
+
+    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({ data: { status: "unchanged" } });
+    io.out = "";
+
+    expect(await run(["node", "arsenal", "search", "frontend", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({
+      data: { skills: [{ id: "sveltekit", installedInProject: false }] },
+    });
+    io.out = "";
+
+    expect(
+      await run(
+        ["node", "arsenal", "get", "sveltekit", "--project-dir", project, "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    const projectSkill = path.join(project, ".pi", "skills", "sveltekit", "SKILL.md");
+    const references = path.join(
+      project,
+      ".pi",
+      "skills",
+      "sveltekit",
+      "references",
+      "patterns.md",
+    );
+    expect(await readFile(projectSkill, "utf8")).toContain("SvelteKit conventions");
+    expect(await readFile(references, "utf8")).toContain("load functions");
+    io.out = "";
+
+    await writeSkill(source, "Updated conventions");
+    expect(await run(["node", "arsenal", "install", source, "--replace", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(await readFile(projectSkill, "utf8")).toContain("SvelteKit conventions");
+    io.out = "";
+
+    expect(
+      await run(
+        ["node", "arsenal", "get", "sveltekit", "--project-dir", project, "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.conflict);
+    const conflict = JSON.parse(io.out) as { ok: boolean; error: { code: string } };
+    expect(conflict.ok).toBe(false);
+    expect(conflict.error.code).toBe("conflict");
+    expect(await readFile(projectSkill, "utf8")).toContain("SvelteKit conventions");
+    io.out = "";
+
+    expect(
+      await run(["node", "arsenal", "init", "--project-dir", project, "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(
+      await readFile(path.join(project, ".pi", "skills", "skill-finder", "SKILL.md"), "utf8"),
+    ).toContain("name: skill-finder");
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "init", "--project-dir", project, "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({ data: { results: [{ status: "unchanged" }] } });
+    io.out = "";
+
+    const listed = await run(
+      ["node", "arsenal", "list", "--project", "--project-dir", project, "--json"],
+      runtime,
+    );
+    expect(listed).toBe(ExitCode.success);
+    const projectList = JSON.parse(io.out) as {
+      data: { skills: { id: string; status: string }[] };
+    };
+    expect(projectList.data.skills).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "sveltekit", status: "managed" }),
+        expect.objectContaining({ id: "skill-finder", status: "managed" }),
+      ]),
+    );
+  });
+
+  it("rejects a skill that contains a symlink", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "linked");
+    await writeSkill(source, "Linked skill");
+    await symlink(path.join(source, "SKILL.md"), path.join(source, "alias.md"));
+    const { runtime, io } = capture(home, project);
+    expect(await run(["node", "arsenal", "setup", "--json"], runtime)).toBe(ExitCode.success);
+    io.out = "";
+    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+      ExitCode.rejected,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "rejected" } });
+  });
+});
