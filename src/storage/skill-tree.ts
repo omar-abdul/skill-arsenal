@@ -52,6 +52,9 @@ export async function readSkillTree(root: string): Promise<SkillFile[]> {
     }
     const entries = await readdir(directory, { withFileTypes: true });
     for (const entry of entries) {
+      if (entry.name === ".git" || entry.name === "node_modules") {
+        continue;
+      }
       assertPortableSegment(entry.name);
       const relativePath = prefix.length === 0 ? entry.name : `${prefix}/${entry.name}`;
       const fullPath = path.join(directory, entry.name);

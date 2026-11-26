@@ -2,15 +2,17 @@
 
 Local-first skill manager for AI coding agents. The executable is `arsenal`.
 
-Product behavior is specified in [`project.md`](project.md). The CLI can set up a local library, import a skill directory, search it, and copy skills into a project. Remote Git acquisition and library sync are still open.
+Product behavior is specified in [`project.md`](project.md). The CLI can set up a local library, import a skill from a directory or Git repository, search it, and copy it into a project. Library sync with push and pull is still open.
 
 ## Commands implemented
 
-Local library only. Git install, push, and pull are not implemented.
+Local files and Git clones. Push and pull are not implemented.
 
 ```sh
 arsenal setup --agent pi
 arsenal install ./path/to/skill
+arsenal install https://github.com/example/skills.git --skill flutter
+arsenal install git@github.com:example/skills.git --ref main
 arsenal list
 arsenal search frontend
 arsenal get sveltekit --agent pi

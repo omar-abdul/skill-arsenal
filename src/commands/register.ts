@@ -1,11 +1,14 @@
 import type { Command } from "commander";
+import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { dedupeAgents, requireAgent } from "../agents/adapters.js";
 import { executeCommand } from "../output/present.js";
 import { resolveAgentIds } from "../application/agents.js";
 import { getSkills } from "../application/get-skills.js";
 import { initProject } from "../application/init-project.js";
+import { installGitSkill } from "../application/install-git.js";
 import { installLocalSkill } from "../application/install-local.js";
+import { gitCloneUrl } from "../git/source.js";
 import { listGlobalSkills, listInstalledProjectSkills } from "../application/list-skills.js";
 import { searchGlobalSkills } from "../application/search-skills.js";
 import { invalidArguments } from "../domain/errors.js";
@@ -70,30 +73,47 @@ export function registerCommands(program: Command, runtime: Runtime): void {
 
   program
     .command("install")
-    .description("Copy a local skill into the global library")
-    .argument("<source>", "Local skill directory, or a directory that contains skills")
+    .description("Copy a local skill or clone a Git skill into the global library")
+    .argument("<source>", "Local directory, Git URL, or host/owner/repo shorthand")
     .option("--skill <id>", "Skill id when the source contains more than one skill")
+    .option("--ref <ref>", "Git branch or tag to clone")
     .option("--replace", "Overwrite a different global copy of the same skill")
-    .action(async (source: string, options: { skill?: string; replace?: boolean }) => {
-      const { json } = globals();
-      await executeCommand(runtime, json, async () => {
-        const installed = await installLocalSkill({
-          home: resolveArsenalHome(runtime.env, runtime.cwd),
-          source: path.resolve(runtime.cwd, source),
-          replace: options.replace === true,
-          ...(options.skill !== undefined ? { skillId: options.skill } : {}),
+    .action(
+      async (source: string, options: { skill?: string; ref?: string; replace?: boolean }) => {
+        const { json } = globals();
+        await executeCommand(runtime, json, async () => {
+          const home = resolveArsenalHome(runtime.env, runtime.cwd);
+          const skillId = options.skill;
+          const replace = options.replace === true;
+          const localPath = path.resolve(runtime.cwd, source);
+          const useLocal = await isLocalDirectory(localPath, source);
+          const installed = useLocal
+            ? await installLocalSkill({
+                home,
+                source: localPath,
+                replace,
+                ...(skillId !== undefined ? { skillId } : {}),
+              })
+            : await installGitSkill({
+                home,
+                url: requireGitUrl(source),
+                replace,
+                ...(skillId !== undefined ? { skillId } : {}),
+                ...(options.ref !== undefined ? { ref: options.ref } : {}),
+              });
+          return {
+            human: `${installed.status} ${installed.id} ${installed.contentHash}\n`,
+            warnings: installed.warnings,
+            data: {
+              id: installed.id,
+              status: installed.status,
+              contentHash: installed.contentHash,
+              source: installed.source,
+            },
+          };
         });
-        return {
-          human: `${installed.status} ${installed.id} ${installed.contentHash}\n`,
-          warnings: installed.warnings,
-          data: {
-            id: installed.id,
-            status: installed.status,
-            contentHash: installed.contentHash,
-          },
-        };
-      });
-    });
+      },
+    );
 
   program
     .command("list")
@@ -209,4 +229,24 @@ export function registerCommands(program: Command, runtime: Runtime): void {
         };
       });
     });
+}
+
+async function isLocalDirectory(localPath: string, source: string): Promise<boolean> {
+  if (source.includes("://") || source.startsWith("git@")) {
+    return false;
+  }
+  try {
+    const info = await lstat(localPath);
+    return info.isDirectory() && !info.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function requireGitUrl(source: string): string {
+  const url = gitCloneUrl(source);
+  if (url === null) {
+    throw invalidArguments(`Source directory does not exist: ${source}`);
+  }
+  return url;
 }

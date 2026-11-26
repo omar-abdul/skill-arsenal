@@ -33,6 +33,10 @@ export function unexpected(message: string): ArsenalError {
   return new ArsenalError("unexpected", message, ExitCode.unexpected);
 }
 
+export function network(message: string): ArsenalError {
+  return new ArsenalError("network", message, ExitCode.network);
+}
+
 export function toArsenalError(error: unknown): ArsenalError {
   if (error instanceof ArsenalError) {
     return error;
