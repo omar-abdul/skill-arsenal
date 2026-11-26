@@ -159,6 +159,9 @@ functionality.
 | `arsenal doctor`                          | Diagnose Git, paths, adapters and configuration              |
 | `arsenal source add <name> <url>`         | Register a named source catalog                              |
 | `arsenal source list`                     | Show configured sources                                      |
+| `arsenal source refresh [name]`           | Refresh cached remote catalogs                               |
+| `arsenal source remove <name>`            | Remove source configuration, retain installed skills         |
+| `arsenal search <query> --remote`         | Search cached remote catalogs                                |
 
 Common flags: `--json`, `--non-interactive`, `--dry-run`, `--agent <id>`
 (repeatable), `--project-dir <path>`, `--yes` where supported. `--yes` is not
@@ -186,11 +189,13 @@ with OS APIs, never hardcode a username.
         references/
       flutter/
         SKILL.md
+    registry.json         # published skill catalog
     library.lock.json     # synced provenance
     sources.json          # synced catalog definitions, no secrets
     .gitignore
   cache/
     index.json            # generated, disposable
+    registries/           # cached remote catalogs
     downloads/
   locks/
   tmp/
@@ -221,74 +226,243 @@ are ignored by Git.
 
 ```json
 {
-    "schemaVersion": 1,
-    "preferredAgents": ["pi"],
-    "defaultSource": "personal",
-    "syncRemote": "origin",
-    "installPolicy": "confirm"
+  "schemaVersion": 1,
+  "preferredAgents": ["pi"],
+  "defaultSource": "personal",
+  "syncRemote": "origin",
+  "installPolicy": "confirm"
 }
 ```
 
-### Source catalog
+### Source registry configuration (`sources.json`)
+
+A source registry is a Git repository containing a catalog of installable
+skills. It can be public or private, owned by an individual or a team. No hosted
+registry service is required. The personal synchronization repository is
+distinct from upstream sources, but can also be registered as a source if it
+publishes a catalog.
 
 ```json
 {
-    "schemaVersion": 1,
-    "sources": [
-        {
-            "id": "personal",
-            "url": "https://github.com/example/catalog",
-            "ref": "main"
-        }
-    ]
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "id": "personal",
+      "url": "https://github.com/example/my-skills.git",
+      "ref": "main"
+    },
+    {
+      "id": "community",
+      "url": "https://github.com/example/community-skills.git",
+      "ref": "main"
+    }
+  ]
 }
 ```
 
-Catalogs may expose a manifest mapping names to repository/path/ref, or be
-scanned for SKILL.md files. Define and validate a versioned manifest format
-before implementing remote name resolution. A bare name resolves uniquely in
-configured source priority; ambiguous matches require explicit source
-qualification.
+Source IDs are unique, lowercase slugs. URLs are Git repository URLs; refs are
+branch, tag or commit selectors. Credentials remain in Git credential helpers or
+SSH configuration, never in manifests. The example repositories are
+illustrative, not real configured services.
+
+### Remote registry repository layout
+
+```text
+my-skills/
+  registry.json
+  README.md
+  skills/
+    sveltekit/
+      SKILL.md
+      references/
+        patterns.md
+    flutter/
+      SKILL.md
+      scripts/
+    testing/
+      SKILL.md
+```
+
+The root `registry.json` is a portable catalog. It describes available skills;
+the complete skill directories are the distributable artifacts. A catalog may
+also point to skills in another Git repository. A repository without a catalog
+may still be imported by explicit URL and directory discovery, but is not a
+named registry until a catalog is generated or supplied.
+
+### Remote registry manifest (`registry.json`)
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "example-skills",
+  "description": "Reusable development guidance",
+  "skills": [
+    {
+      "id": "sveltekit",
+      "name": "sveltekit",
+      "description": "SvelteKit routing, server loading and form action conventions",
+      "tags": ["sveltekit", "typescript", "frontend"],
+      "version": "1.2.0",
+      "license": "MIT",
+      "source": { "kind": "local", "path": "skills/sveltekit" }
+    },
+    {
+      "id": "flutter",
+      "name": "flutter",
+      "description": "Flutter architecture and offline-first development patterns",
+      "tags": ["dart", "mobile", "offline"],
+      "source": { "kind": "local", "path": "skills/flutter" }
+    },
+    {
+      "id": "testing",
+      "name": "testing",
+      "description": "Unit and integration test design",
+      "tags": ["testing", "quality"],
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/example/external-skills.git",
+        "ref": "main",
+        "path": "skills/testing"
+      }
+    }
+  ]
+}
+```
+
+In this manifest, `local` means relative to the catalog's own Git tree, not the
+developer's local filesystem. For clarity, this is a registry locator type, not
+the same as a local filesystem import in a lockfile.
+
+| Field                 | Requirement                                                            |
+| --------------------- | ---------------------------------------------------------------------- |
+| `schemaVersion`       | Required integer; v0.1 supports 1 only                                 |
+| `name`                | Required non-empty catalog name                                        |
+| `description`         | Optional catalog description                                           |
+| `skills`              | Required array, possibly empty                                         |
+| `id`                  | Required unique lowercase slug within catalog                          |
+| `name`, `description` | Required; must match the fetched SKILL.md frontmatter                  |
+| `tags`                | Optional string array, default empty                                   |
+| `version`             | Optional semantic version label; not an integrity guarantee            |
+| `license`             | Optional SPDX identifier or declared license text identifier           |
+| `source`              | Required discriminated union: local relative path, or Git URL/ref/path |
+
+Validate with Zod and publish a JSON Schema for authoring. Reject unsupported
+schema versions, duplicate IDs (including case-fold collisions), invalid paths
+and malformed source records. Use relative POSIX paths in serialized data;
+resolve with platform-native filesystem APIs. Reject traversal, absolute paths,
+escaping symlinks and Windows-incompatible path components. Limit catalog size
+and entry count. Treat all catalog data as untrusted. Catalog descriptions help
+discovery; actual skill content and license must be inspected independently. Git
+revisions and content hashes, not version labels, establish reproducibility.
+
+### Registry resolution and lifecycle
+
+Proposed additional CLI contracts:
+
+```sh
+arsenal source add personal https://github.com/example/my-skills.git
+arsenal source list
+arsenal source refresh personal
+arsenal search sveltekit --remote --json
+arsenal install personal:sveltekit
+arsenal install sveltekit
+arsenal source remove personal
+```
+
+- `source add` validates and caches a catalog without installing any skills;
+  `source refresh` explicitly fetches its configured ref and validates a
+  replacement before publishing it to the cache. Failed refresh retains the last
+  valid snapshot and reports staleness.
+- `search` remains local by default. `--remote` searches configured cached
+  catalogs; refresh is separate and explicit. Offline cache misses produce a
+  clear error or warning, not fabricated results.
+- Qualified names select one source directly. Bare names resolve against
+  configured sources; a unique match is accepted. Multiple matches require
+  explicit qualification (or an explicitly configured default source if it
+  contains the match). Never silently select an arbitrary source.
+- Resolve catalog ref to a commit first. For catalog-relative skills, obtain
+  files from that same commit, not a second moving branch lookup. For external
+  Git locators, independently resolve and record the upstream commit. Validate
+  the selected skill and record both catalog provenance and actual upstream
+  provenance in the library lockfile. No scripts are executed.
+- `source remove` removes the catalog configuration/cache only; already
+  installed global and project skills remain intact.
+- Local IDs remain unique. Installing different content under an existing ID is
+  a conflict; do not silently overwrite it. Namespaced local IDs and aliasing
+  can be added later if needed.
+
+### Publishing the personal library
+
+`arsenal push` generates a root `registry.json` from the shareable library
+skills and their validated frontmatter before committing the dedicated library
+Git working tree. Paths in the published catalog point to the copied skill
+directories in that repository, while `library.lock.json` retains original
+upstream provenance. This makes a personal backup usable as a registry by
+another developer without requiring access to every original upstream source.
+Only publish content the user is authorized to redistribute; private
+repositories do not eliminate license obligations. If permission is unknown,
+warn and require explicit review before publishing. Never publish credentials,
+machine-local configuration, caches or absolute paths.
+
+`arsenal pull` validates the fetched library and catalog, checks integrity
+against its lockfile, then rebuilds the machine-local discovery index. It does
+not install skills into application projects. Manual edits to skills require an
+explicit integrity reconciliation before publishing; the generated catalog must
+reflect current content.
+
+The personal Git tree therefore contains `skills/`, `registry.json`,
+`library.lock.json`, `sources.json` and `.gitignore`. The disposable local
+discovery index remains separate at `cache/index.json`; cached remote catalogs
+live under `cache/registries/<source-id>/` with a resolved commit and
+last-refresh metadata. The project lockfile remains independent. The Finder
+searches installed global skills only by default and materializes selected
+skills into the project; remote acquisition is an explicit additional action.
 
 ### Global library lockfile
 
 ```json
 {
-    "schemaVersion": 1,
-    "skills": {
-        "sveltekit": {
-            "source": {
-                "kind": "git",
-                "url": "https://github.com/example/skills",
-                "path": "skills/sveltekit",
-                "ref": "main",
-                "revision": "<resolved-commit-sha>"
-            },
-            "contentHash": "sha256:<digest>",
-            "license": "MIT"
-        }
+  "schemaVersion": 1,
+  "skills": {
+    "sveltekit": {
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/example/skills",
+        "path": "skills/sveltekit",
+        "ref": "main",
+        "revision": "<resolved-commit-sha>"
+      },
+      "contentHash": "sha256:<digest>",
+      "license": "MIT",
+      "catalog": {
+        "id": "community",
+        "url": "https://github.com/example/catalog.git",
+        "revision": "<catalog-commit-sha>"
+      }
     }
+  }
 }
 ```
 
-Local imports use a distinct source kind and may be non-updatable. Do not
-persist absolute machine paths in synced metadata. License is optional metadata,
-not proof of permission to redistribute.
+The optional catalog field records named-registry provenance; direct URL imports
+omit it. Local imports use a distinct source kind and may be non-updatable. Do
+not persist absolute machine paths in synced metadata. License is optional
+metadata, not proof of permission to redistribute.
 
 ### Generated discovery index
 
 ```json
 {
-    "schemaVersion": 1,
-    "skills": [
-        {
-            "id": "sveltekit",
-            "name": "sveltekit",
-            "description": "SvelteKit development conventions",
-            "tags": ["typescript", "frontend"],
-            "contentHash": "sha256:<digest>"
-        }
-    ]
+  "schemaVersion": 1,
+  "skills": [
+    {
+      "id": "sveltekit",
+      "name": "sveltekit",
+      "description": "SvelteKit development conventions",
+      "tags": ["typescript", "frontend"],
+      "contentHash": "sha256:<digest>"
+    }
+  ]
 }
 ```
 
@@ -301,19 +475,19 @@ at list/search time if cache invalidation is uncertain.
 
 ```json
 {
-    "schemaVersion": 1,
-    "skills": {
-        "sveltekit": {
-            "source": {
-                "kind": "git",
-                "url": "https://github.com/example/skills",
-                "revision": "<resolved-commit-sha>",
-                "path": "skills/sveltekit"
-            },
-            "contentHash": "sha256:<digest>",
-            "targets": [{ "agent": "pi", "path": ".pi/skills/sveltekit" }]
-        }
+  "schemaVersion": 1,
+  "skills": {
+    "sveltekit": {
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/example/skills",
+        "revision": "<resolved-commit-sha>",
+        "path": "skills/sveltekit"
+      },
+      "contentHash": "sha256:<digest>",
+      "targets": [{ "agent": "pi", "path": ".pi/skills/sveltekit" }]
     }
+  }
 }
 ```
 
@@ -328,18 +502,18 @@ modified content without review.
 
 ```json
 {
-    "schemaVersion": 1,
-    "ok": true,
-    "data": {
-        "skills": [
-            {
-                "id": "sveltekit",
-                "description": "SvelteKit development conventions",
-                "installedInProject": false
-            }
-        ]
-    },
-    "warnings": []
+  "schemaVersion": 1,
+  "ok": true,
+  "data": {
+    "skills": [
+      {
+        "id": "sveltekit",
+        "description": "SvelteKit development conventions",
+        "installedInProject": false
+      }
+    ]
+  },
+  "warnings": []
 }
 ```
 
@@ -406,14 +580,14 @@ demonstrates a meaningful recall problem.
 
 ```ts
 interface AgentAdapter {
-    id: string;
-    detect(projectRoot: string): Promise<boolean>;
-    projectSkillRoot(projectRoot: string): string;
-    globalSkillRoot?(): string;
-    capabilities: {
-        nativeSkills: boolean;
-        refresh: "immediate" | "restart" | "unknown";
-    };
+  id: string;
+  detect(projectRoot: string): Promise<boolean>;
+  projectSkillRoot(projectRoot: string): string;
+  globalSkillRoot?(): string;
+  capabilities: {
+    nativeSkills: boolean;
+    refresh: "immediate" | "restart" | "unknown";
+  };
 }
 ```
 
@@ -562,11 +736,11 @@ tarball, not just source execution.
 
 ```json
 {
-    "name": "skill-arsenal",
-    "version": "0.1.0",
-    "type": "module",
-    "bin": { "arsenal": "./dist/cli.js" },
-    "files": ["dist", "README.md", "LICENSE"]
+  "name": "skill-arsenal",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "arsenal": "./dist/cli.js" },
+  "files": ["dist", "README.md", "LICENSE"]
 }
 ```
 

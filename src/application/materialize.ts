@@ -4,7 +4,7 @@ import { conflict, isNodeError } from "../domain/errors.js";
 import type { LibraryLock, LibrarySkillRecord } from "../domain/schemas.js";
 import type { SkillDocument } from "../library/frontmatter.js";
 import { ensureLibrary, readLibraryLock } from "../library/store.js";
-import { writeLibraryIndex } from "../library/index.js";
+import { writeLibraryCatalog } from "../library/catalog.js";
 import { scanSkillDirectory } from "../library/scan.js";
 import { assertInsideRoot } from "../security/paths.js";
 import { withLock } from "../storage/lock.js";
@@ -63,7 +63,7 @@ export async function materializeSkill(input: {
       );
     }
     if (destinationReady && recordsMatch(current, input.record)) {
-      await writeLibraryIndex(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
+      await writeLibraryCatalog(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
       return {
         id: input.document.id,
         status: "unchanged",
@@ -82,7 +82,7 @@ export async function materializeSkill(input: {
       skills: { ...lock.skills, [input.document.id]: input.record },
     };
     await writeJsonAtomic(layout.lockfilePath, next);
-    await writeLibraryIndex(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
+    await writeLibraryCatalog(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
     const status: InstallStatus =
       current !== undefined && current.contentHash === input.contentHash
         ? "unchanged"

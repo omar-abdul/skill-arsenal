@@ -48,10 +48,30 @@ describe("library registry", () => {
     expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
       ExitCode.success,
     );
-    const index = JSON.parse(await readFile(path.join(home, "library", "index.json"), "utf8")) as {
-      skills: { id: string; description: string }[];
+    const registry = JSON.parse(
+      await readFile(path.join(home, "library", "registry.json"), "utf8"),
+    ) as {
+      name: string;
+      skills: {
+        id: string;
+        name: string;
+        description: string;
+        source: { kind: string; path: string };
+      }[];
     };
-    expect(index.skills).toEqual([expect.objectContaining({ id: "sveltekit", description })]);
+    expect(registry.name).toBe("personal");
+    expect(registry.skills).toEqual([
+      expect.objectContaining({
+        id: "sveltekit",
+        name: "sveltekit",
+        description,
+        source: { kind: "local", path: "skills/sveltekit" },
+      }),
+    ]);
+    const index = JSON.parse(await readFile(path.join(home, "cache", "index.json"), "utf8")) as {
+      skills: { description: string }[];
+    };
+    expect(index.skills[0]?.description).toBe(description);
 
     io.out = "";
     expect(await run(["node", "arsenal", "list", "--json"], runtime)).toBe(ExitCode.success);

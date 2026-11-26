@@ -74,6 +74,46 @@ export const libraryIndexSchema = z
   })
   .strict();
 
+const registryLocalSourceSchema = z
+  .object({
+    kind: z.literal("local"),
+    path: z.string().min(1),
+  })
+  .strict();
+
+const registryGitSourceSchema = z
+  .object({
+    kind: z.literal("git"),
+    url: z.string().min(1),
+    ref: z.string().min(1).optional(),
+    path: z.string().min(1).optional(),
+  })
+  .strict();
+
+export const registrySchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    name: z.string().min(1),
+    description: z.string().min(1).optional(),
+    skills: z.array(
+      z
+        .object({
+          id: skillIdSchema,
+          name: skillIdSchema,
+          description: z.string().min(1),
+          tags: z.array(z.string().min(1)),
+          version: z.string().min(1).optional(),
+          license: z.string().min(1).optional(),
+          source: z.discriminatedUnion("kind", [
+            registryLocalSourceSchema,
+            registryGitSourceSchema,
+          ]),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const configSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -123,6 +163,7 @@ export const projectLockSchema = z
 
 export type LibraryLock = z.infer<typeof libraryLockSchema>;
 export type LibraryIndex = z.infer<typeof libraryIndexSchema>;
+export type Registry = z.infer<typeof registrySchema>;
 export type ProjectLock = z.infer<typeof projectLockSchema>;
 export type ArsenalConfig = z.infer<typeof configSchema>;
 export type LibrarySkillRecord = LibraryLock["skills"][string];

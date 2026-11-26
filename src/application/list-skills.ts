@@ -1,6 +1,6 @@
 import { requireAgent } from "../agents/adapters.js";
 import { scanSkillDirectory } from "../library/scan.js";
-import { refreshLibraryIndex } from "../library/index.js";
+import { refreshLibraryCatalog } from "../library/catalog.js";
 import { readProjectLock } from "../project/lockfile.js";
 import { portableRelative } from "../security/paths.js";
 import { ensureLibrary } from "../library/store.js";
@@ -19,7 +19,7 @@ export async function listGlobalSkills(input: {
   projectDir: string;
 }): Promise<{ skills: ListedSkill[]; warnings: string[] }> {
   const layout = await ensureLibrary(input.home);
-  const scanned = await refreshLibraryIndex(layout);
+  const scanned = await refreshLibraryCatalog(layout);
   const skills: ListedSkill[] = [];
   for (const skill of scanned.skills) {
     skills.push({

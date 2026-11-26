@@ -7,10 +7,11 @@ export type LibraryLayout = {
   libraryRoot: string;
   skillsRoot: string;
   lockfilePath: string;
-  indexPath: string;
+  registryPath: string;
   sourcesPath: string;
   gitignorePath: string;
   cacheRoot: string;
+  indexPath: string;
   locksRoot: string;
   tmpRoot: string;
   libraryLockPath: string;
@@ -26,6 +27,7 @@ export function resolveArsenalHome(env: NodeJS.ProcessEnv, cwd: string): string 
 
 export function libraryLayout(home: string): LibraryLayout {
   const libraryRoot = path.join(home, "library");
+  const cacheRoot = path.join(home, "cache");
   const locksRoot = path.join(home, "locks");
   return {
     home,
@@ -33,10 +35,11 @@ export function libraryLayout(home: string): LibraryLayout {
     libraryRoot,
     skillsRoot: path.join(libraryRoot, "skills"),
     lockfilePath: path.join(libraryRoot, "library.lock.json"),
-    indexPath: path.join(libraryRoot, "index.json"),
+    registryPath: path.join(libraryRoot, "registry.json"),
     sourcesPath: path.join(libraryRoot, "sources.json"),
     gitignorePath: path.join(libraryRoot, ".gitignore"),
-    cacheRoot: path.join(home, "cache"),
+    cacheRoot,
+    indexPath: path.join(cacheRoot, "index.json"),
     locksRoot,
     tmpRoot: path.join(home, "tmp"),
     libraryLockPath: path.join(locksRoot, "library.lock"),

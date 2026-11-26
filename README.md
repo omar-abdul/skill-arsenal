@@ -41,7 +41,7 @@ arsenal install https://github.com/example/skills.git --skill flutter
 arsenal install git@github.com:example/skills.git --ref main
 ```
 
-Installed skills live in `~/.arsenal/library/skills/<id>/`. The same description written in each `SKILL.md` is recorded in `~/.arsenal/library/index.json`. `arsenal list --json` prints that description unchanged, so an agent can read the registry and decide which skills a task needs.
+Installed skills live in `~/.arsenal/library/skills/<id>/`. `~/.arsenal/library/registry.json` is the catalog of that library. Each skill's name and description are the name and description written in its `SKILL.md`, and the catalog path is `skills/<id>` inside the same library. `arsenal list --json` prints that same description.
 
 ```sh
 arsenal list
