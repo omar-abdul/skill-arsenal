@@ -57,6 +57,23 @@ export const libraryLockSchema = z
   })
   .strict();
 
+export const libraryIndexSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    skills: z.array(
+      z
+        .object({
+          id: skillIdSchema,
+          name: skillIdSchema,
+          description: z.string().min(1),
+          tags: z.array(z.string().min(1)),
+          contentHash: contentHashSchema,
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const configSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -105,6 +122,7 @@ export const projectLockSchema = z
   .strict();
 
 export type LibraryLock = z.infer<typeof libraryLockSchema>;
+export type LibraryIndex = z.infer<typeof libraryIndexSchema>;
 export type ProjectLock = z.infer<typeof projectLockSchema>;
 export type ArsenalConfig = z.infer<typeof configSchema>;
 export type LibrarySkillRecord = LibraryLock["skills"][string];

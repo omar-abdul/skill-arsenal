@@ -14,6 +14,7 @@ import { readJsonSchema, writeJsonAtomic } from "../storage/json.js";
 
 const libraryGitignore = `# Machine-local config and cache live outside this directory.
 # Do not commit credentials into the personal library.
+index.json
 `;
 
 function isMissing(error: unknown): boolean {

@@ -1,48 +1,131 @@
 # Skill Arsenal
 
-Local-first skill manager for AI coding agents. The executable is `arsenal`.
+Arsenal keeps a personal library of agent skills on your machine and copies the ones you want into a project. The project copy is ordinary files. People who clone the project can read those skills without installing Arsenal.
 
-Product behavior is specified in [`project.md`](project.md). The CLI can set up a local library, import a skill from a directory or Git repository, search it, and copy it into a project. Library sync with push and pull is still open.
+The command is `arsenal`.
 
-## Commands implemented
+## Install
 
-Local files and Git clones. Push and pull are not implemented.
+Install Node.js 22 or newer, then:
 
 ```sh
-arsenal setup
+npm install -g skill-arsenal
+```
+
+Check that it is on your path:
+
+```sh
+arsenal --help
+```
+
+The first time you install or list a skill, Arsenal creates `~/.arsenal`. Set `ARSENAL_HOME` if you want that directory somewhere else.
+
+## Add a skill to your library
+
+A bare name is fetched from the [skills.sh](https://skills.sh) catalog and cloned from the most-installed GitHub match:
+
+```sh
 arsenal install find-skills
+```
+
+A folder that already contains `SKILL.md` is copied from disk. Arsenal checks `./skills/<name>` and `./<name>` before it calls the catalog:
+
+```sh
 arsenal install ./path/to/skill
+```
+
+A Git repository can be a URL or a `host/owner/repo` shorthand. Pass `--skill` when the repository contains more than one skill, and `--ref` for a branch or tag:
+
+```sh
 arsenal install https://github.com/example/skills.git --skill flutter
 arsenal install git@github.com:example/skills.git --ref main
+```
+
+Installed skills live in `~/.arsenal/library/skills/<id>/`. The same description written in each `SKILL.md` is recorded in `~/.arsenal/library/index.json`. `arsenal list --json` prints that description unchanged, so an agent can read the registry and decide which skills a task needs.
+
+```sh
 arsenal list
-arsenal search frontend
+arsenal search sveltekit
+```
+
+## Use a skill in a project
+
+`arsenal get` copies a library skill into the current project. It does not download anything, and it does not change a project copy that already differs.
+
+```sh
 arsenal get sveltekit
-arsenal status
-arsenal update
-arsenal remove sveltekit
-arsenal uninstall sveltekit
-arsenal init
+```
+
+With no `--agent`, Arsenal uses the coding agent indicated by the environment, or by a single project marker such as `.cursor`, `.claude`, `.codex`, or `.pi`. Otherwise the skill is placed in `.agents/skills/<id>`, which Cursor, Codex, Pi, and many other agents already read. Claude Code uses `.claude/skills/<id>`. Pass `--agent` when you want a specific target:
+
+```sh
 arsenal get sveltekit --agent claude-code
 ```
 
-A name that is already a folder at `./skills/<name>` or `./<name>` is installed from that folder, with no catalog request. Otherwise Arsenal searches the Vercel skills catalog at [skills.sh](https://skills.sh) and clones the most-installed GitHub match. `setup` is optional: the first library command creates `~/.arsenal`. When `--agent` is omitted, Arsenal uses the agent indicated by the environment or by a single project marker. Otherwise skills go in `.agents/skills`, which Cursor, Codex, Pi, and many other agents already read. A Claude Code session, or `--agent claude-code`, uses `.claude/skills`.
+`arsenal init` installs Skill Finder, a small project skill that tells an agent how to search your library and copy only the skills it needs.
 
-`status` reports whether a project copy is current, outdated, modified, missing, or unmanaged. `update` refreshes outdated copies from the global library and leaves local edits in place. `remove` deletes a managed project copy. `uninstall` deletes the global copy only. Pass `--replace` to overwrite or delete a copy that has local edits.
+```sh
+arsenal init
+```
 
-Add `--json` for a single JSON object on stdout. Add `--replace` to overwrite a skill whose content differs. `ARSENAL_HOME` overrides the default `~/.arsenal` directory.
+Commit the copied skill files with the rest of the project. Updating or removing the global library does not change those files.
 
-## Development
+## Keep copies in step
 
-Requires Node.js 22 or newer and [pnpm](https://pnpm.io/).
+`arsenal status` compares the project copy with the lockfile and the global library. A skill is current, outdated, modified, missing, or unmanaged.
+
+```sh
+arsenal status
+```
+
+`arsenal update` refreshes outdated project copies from the library. A skill you edited stays as it is. Name that skill and pass `--replace` when you mean to overwrite the edits:
+
+```sh
+arsenal update
+arsenal update sveltekit --replace
+```
+
+`arsenal remove` deletes one managed project skill. `arsenal uninstall` deletes the global copy and leaves the project copy in place. Both keep a locally edited project skill unless you pass `--replace` to `remove`.
+
+```sh
+arsenal remove sveltekit
+arsenal uninstall sveltekit
+```
+
+## Everyday commands
+
+| Command                    | What it does                                     |
+| -------------------------- | ------------------------------------------------ |
+| `arsenal install <source>` | Add a skill to the global library                |
+| `arsenal list`             | List library skills and their descriptions       |
+| `arsenal list --project`   | List skills in the current project               |
+| `arsenal search <query>`   | Search the library by name, tag, and description |
+| `arsenal get <name>`       | Copy a library skill into the project            |
+| `arsenal init`             | Install Skill Finder into the project            |
+| `arsenal status`           | Show whether project skills match the library    |
+| `arsenal update [name]`    | Refresh clean project copies from the library    |
+| `arsenal remove <name>`    | Remove a managed project skill                   |
+| `arsenal uninstall <name>` | Remove a skill from the global library           |
+
+Flags you will use often:
+
+- `--json` prints one JSON object on stdout. Messages go to stderr.
+- `--replace` overwrites a skill whose content differs, including a project copy with local edits.
+- `--project-dir <path>` chooses the project. The default is the Git root, or the current directory.
+- `--agent <id>` chooses where a project skill is written. Repeat it to write more than one copy.
+- `--non-interactive` fails instead of waiting for input.
+
+## Work on Arsenal
+
+This repository uses pnpm. From a checkout:
 
 ```sh
 pnpm install
 pnpm check
 pnpm dev -- --help
-pnpm build
 ```
 
-`pnpm build` writes `dist/cli.js`, which is the `arsenal` bin entry.
+`pnpm build` writes `dist/cli.js`. Product design notes are in [project.md](project.md).
 
 ## License
 

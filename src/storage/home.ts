@@ -7,6 +7,7 @@ export type LibraryLayout = {
   libraryRoot: string;
   skillsRoot: string;
   lockfilePath: string;
+  indexPath: string;
   sourcesPath: string;
   gitignorePath: string;
   cacheRoot: string;
@@ -32,6 +33,7 @@ export function libraryLayout(home: string): LibraryLayout {
     libraryRoot,
     skillsRoot: path.join(libraryRoot, "skills"),
     lockfilePath: path.join(libraryRoot, "library.lock.json"),
+    indexPath: path.join(libraryRoot, "index.json"),
     sourcesPath: path.join(libraryRoot, "sources.json"),
     gitignorePath: path.join(libraryRoot, ".gitignore"),
     cacheRoot: path.join(home, "cache"),

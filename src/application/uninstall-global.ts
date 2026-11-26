@@ -3,6 +3,8 @@ import { notFound } from "../domain/errors.js";
 import { assertSkillId } from "../domain/skill-id.js";
 import type { LibraryLock } from "../domain/schemas.js";
 import { ensureLibrary, readLibraryLock, writeLibraryLock } from "../library/store.js";
+import { writeLibraryIndex } from "../library/index.js";
+import { scanSkillDirectory } from "../library/scan.js";
 import { assertInsideRoot } from "../security/paths.js";
 import { withLock } from "../storage/lock.js";
 import { removeSkillDirectory } from "../storage/remove-tree.js";
@@ -27,6 +29,7 @@ export async function uninstallGlobalSkill(input: {
       const next: LibraryLock = { schemaVersion: 1, skills };
       await writeLibraryLock(layout, next);
     }
+    await writeLibraryIndex(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
     return { id, status: "removed" };
   });
 }
