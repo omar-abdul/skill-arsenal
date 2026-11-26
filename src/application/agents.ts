@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { dedupeAgents, requireAgent } from "../agents/adapters.js";
-import { ArsenalError, invalidArguments } from "../domain/errors.js";
+import { ArsenalError } from "../domain/errors.js";
 import { readConfig } from "../library/store.js";
 
 export async function resolveAgentIds(
@@ -25,7 +25,8 @@ export async function resolveAgentIds(
       throw error;
     }
   }
-  throw invalidArguments("Pass --agent pi.");
+  // Pi is the only adapter, so an omitted --agent is not a choice to interrupt.
+  return ["pi"];
 }
 
 export async function skillInstalledInProject(

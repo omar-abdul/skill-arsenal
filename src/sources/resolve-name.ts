@@ -3,11 +3,14 @@ import { cwdSkillDirectoryResolver, localSkillsDirectoryResolver } from "./local
 import type { ResolvedSkillName, SkillNameQuery, SkillNameResolver } from "./types.js";
 import { vercelSkillsResolver } from "./vercel-skills.js";
 
-/** Catalog first, then a local skills directory, then a skill folder in the current directory. */
+/**
+ * A skill already on disk is used immediately. The Vercel catalog is only
+ * contacted when the name is not already a local skill.
+ */
 export const defaultSkillNameResolvers: readonly SkillNameResolver[] = [
-  vercelSkillsResolver,
   localSkillsDirectoryResolver,
   cwdSkillDirectoryResolver,
+  vercelSkillsResolver,
 ];
 
 export function isBareSkillName(source: string): boolean {

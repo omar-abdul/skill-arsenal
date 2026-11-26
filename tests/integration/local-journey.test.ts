@@ -160,6 +160,24 @@ describe("local library journey", () => {
     );
   });
 
+  it("installs and copies a local skill without setup or --agent", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "sveltekit");
+    await writeSkill(source, "SvelteKit conventions");
+    const { runtime } = capture(home, project);
+
+    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(await run(["node", "arsenal", "get", "sveltekit", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(
+      await readFile(path.join(project, ".pi", "skills", "sveltekit", "SKILL.md"), "utf8"),
+    ).toContain("SvelteKit conventions");
+  });
+
   it("rejects a skill that contains a symlink", async () => {
     const home = await tempDir();
     const project = await tempDir();

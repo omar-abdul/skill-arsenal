@@ -37,15 +37,30 @@ function fetchCatalog(body: unknown): typeof fetch {
 }
 
 describe("resolveBareSkillName", () => {
-  it("uses the most-installed GitHub match from the Vercel skills catalog", async () => {
+  it("uses a skill already on disk and does not call the catalog", async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
-    await mkdir(path.join(cwd, "skills", "find-skills"), { recursive: true });
+    const skill = path.join(cwd, "skills", "find-skills");
+    await mkdir(skill, { recursive: true });
     await writeFile(
-      path.join(cwd, "skills", "find-skills", "SKILL.md"),
+      path.join(skill, "SKILL.md"),
       "---\nname: find-skills\ndescription: local\n---\n",
       "utf8",
     );
 
+    const resolved = await resolveBareSkillName("find-skills", {
+      cwd,
+      env: {},
+      fetch: async () => {
+        throw new Error("catalog should not be called");
+      },
+    });
+
+    expect(resolved.via).toBe("local-skills");
+    expect(resolved.directory).toBe(skill);
+  });
+
+  it("uses the most-installed GitHub match when the skill is not on disk", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
     const resolved = await resolveBareSkillName("find-skills", {
       cwd,
       env: {},

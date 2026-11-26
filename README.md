@@ -20,7 +20,7 @@ arsenal get sveltekit --agent pi
 arsenal init --agent pi
 ```
 
-A bare skill name is resolved in order: the Vercel skills catalog at [skills.sh](https://skills.sh), then `./skills/<name>`, then `./<name>`. The catalog match with the most installs is cloned from its GitHub repository. Pass `owner/repo` or a Git URL when you want a specific source.
+A name that is already a folder at `./skills/<name>` or `./<name>` is installed from that folder, with no catalog request. Otherwise Arsenal searches the Vercel skills catalog at [skills.sh](https://skills.sh) and clones the most-installed GitHub match. `setup` is optional: the first library command creates `~/.arsenal`. Pi is the assumed agent until you pass `--agent`.
 
 Add `--json` for a single JSON object on stdout. Add `--replace` to overwrite a skill whose content differs. `ARSENAL_HOME` overrides the default `~/.arsenal` directory.
 

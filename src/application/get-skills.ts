@@ -118,7 +118,9 @@ export async function getSkills(input: {
     const id = assertSkillId(requested);
     const skillRoot = path.join(layout.skillsRoot, id);
     if (!(await pathExists(skillRoot))) {
-      throw notFound(`Global skill ${id} was not found.`);
+      throw notFound(
+        `Global skill ${id} was not found. Run \`arsenal install ${id}\` to fetch it.`,
+      );
     }
     const files = await readSkillTree(skillRoot);
     const targets = agents.map((agent) => {

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { ArsenalError, invalidArguments, isNodeError } from "../domain/errors.js";
+import { ArsenalError, isNodeError } from "../domain/errors.js";
 import {
   configSchema,
   libraryLockSchema,
@@ -24,18 +24,8 @@ export function emptyLibraryLock(): LibraryLock {
 }
 
 export async function ensureLibrary(home: string): Promise<LibraryLayout> {
-  const layout = libraryLayout(home);
-  try {
-    await readJsonSchema(layout.configPath, configSchema);
-  } catch (error: unknown) {
-    if (isMissing(error)) {
-      throw invalidArguments("Arsenal is not set up. Run `arsenal setup` first.");
-    }
-    throw error;
-  }
-  await mkdir(layout.skillsRoot, { recursive: true });
-  await mkdir(layout.tmpRoot, { recursive: true });
-  return layout;
+  const created = await createLibrary(home, ["pi"]);
+  return created.layout;
 }
 
 export async function readConfig(home: string): Promise<ArsenalConfig> {
