@@ -29,7 +29,7 @@ export async function installGitSkill(input: {
       ...(input.ref !== undefined ? { ref: input.ref } : {}),
     });
     const discovered = await discoverLocalSkills(cloneRoot);
-    const selected = selectDiscoveredSkill(discovered, input.skillId);
+    const selected = selectDiscoveredSkill(discovered.skills, input.skillId);
     const document = parseSkillDocument(await readUtf8File(skillDocumentPath(selected.directory)));
     const files = await readSkillTree(selected.directory);
     const contentHash = hashSkillTree(files);
@@ -51,7 +51,7 @@ export async function installGitSkill(input: {
     if (document.license !== undefined) {
       record.license = document.license;
     }
-    return await materializeSkill({
+    const result = await materializeSkill({
       home: input.home,
       document,
       files,
@@ -59,6 +59,7 @@ export async function installGitSkill(input: {
       record,
       replace: input.replace,
     });
+    return { ...result, warnings: [...discovered.warnings, ...result.warnings] };
   } finally {
     await rm(cloneRoot, { recursive: true, force: true });
     await rm(hooksPath, { recursive: true, force: true });

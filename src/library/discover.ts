@@ -1,7 +1,8 @@
 import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
-import { invalidArguments, isNodeError, rejected } from "../domain/errors.js";
+import { ArsenalError, invalidArguments, isNodeError, rejected } from "../domain/errors.js";
 import { skillLimits } from "../security/limits.js";
+import { portableRelative } from "../security/paths.js";
 import { parseSkillDocument, skillDocumentPath } from "./frontmatter.js";
 import { readUtf8File } from "../storage/skill-tree.js";
 
@@ -17,7 +18,13 @@ async function readId(directory: string): Promise<string> {
   return document.id;
 }
 
-export async function discoverLocalSkills(sourceRoot: string): Promise<DiscoveredSkill[]> {
+export type DiscoverLocalSkillsResult = {
+  skills: DiscoveredSkill[];
+  warnings: string[];
+};
+
+export async function discoverLocalSkills(sourceRoot: string): Promise<DiscoverLocalSkillsResult> {
+  const warnings: string[] = [];
   let rootInfo;
   try {
     rootInfo = await lstat(sourceRoot);
@@ -41,7 +48,10 @@ export async function discoverLocalSkills(sourceRoot: string): Promise<Discovere
       throw rejected("SKILL.md must not be a symlink.");
     }
     if (info.isFile()) {
-      return [{ id: await readId(sourceRoot), directory: sourceRoot }];
+      return {
+        skills: [{ id: await readId(sourceRoot), directory: sourceRoot }],
+        warnings,
+      };
     }
   } catch (error: unknown) {
     if (!isNodeError(error, "ENOENT")) {
@@ -67,7 +77,16 @@ export async function discoverLocalSkills(sourceRoot: string): Promise<Discovere
       try {
         const info = await lstat(skillFile);
         if (info.isFile() && !info.isSymbolicLink()) {
-          found.push({ id: await readId(next), directory: next });
+          try {
+            found.push({ id: await readId(next), directory: next });
+          } catch (error: unknown) {
+            if (!(error instanceof ArsenalError && error.code === "rejected")) {
+              throw error;
+            }
+            const message = error instanceof Error ? error.message : "invalid skill";
+            const relative = portableRelative(sourceRoot, next);
+            warnings.push(`Skipped ${relative}: ${message}`);
+          }
           continue;
         }
       } catch (error: unknown) {
@@ -81,14 +100,7 @@ export async function discoverLocalSkills(sourceRoot: string): Promise<Discovere
 
   await walk(sourceRoot, 0);
   found.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
-  const ids = new Set<string>();
-  for (const skill of found) {
-    if (ids.has(skill.id)) {
-      throw rejected(`Source contains more than one skill named ${skill.id}.`);
-    }
-    ids.add(skill.id);
-  }
-  return found;
+  return { skills: found, warnings };
 }
 
 export function selectDiscoveredSkill(
@@ -99,9 +111,14 @@ export function selectDiscoveredSkill(
     throw invalidArguments("No SKILL.md files were found in the source directory.");
   }
   if (requestedId === undefined) {
-    if (skills.length !== 1) {
-      const names = skills.map((skill) => skill.id).join(", ");
-      throw invalidArguments(`Source contains multiple skills (${names}). Pass --skill <id>.`);
+    const uniqueIds = [...new Set(skills.map((skill) => skill.id))].sort();
+    if (uniqueIds.length > 1) {
+      throw invalidArguments(
+        `Source contains multiple skills (${uniqueIds.join(", ")}). Pass --skill <id>.`,
+      );
+    }
+    if (skills.length > 1) {
+      throw rejected(`Source contains more than one skill named ${uniqueIds[0]}.`);
     }
     const only = skills[0];
     if (only === undefined) {
@@ -109,9 +126,12 @@ export function selectDiscoveredSkill(
     }
     return only;
   }
-  const match = skills.find((skill) => skill.id === requestedId);
-  if (match === undefined) {
+  const matches = skills.filter((skill) => skill.id === requestedId);
+  if (matches.length === 0) {
     throw invalidArguments(`Skill ${requestedId} was not found in the source directory.`);
   }
-  return match;
+  if (matches.length > 1) {
+    throw rejected(`Source contains more than one skill named ${requestedId}.`);
+  }
+  return matches[0]!;
 }

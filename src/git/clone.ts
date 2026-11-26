@@ -3,8 +3,17 @@ import { rejected } from "../domain/errors.js";
 import { assertGitRef } from "./source.js";
 import { runGit } from "./exec.js";
 
-const cloneTimeoutMs = 60_000;
+const localCloneTimeoutMs = 60_000;
+const remoteCloneTimeoutMs = 300_000;
 const queryTimeoutMs = 15_000;
+
+/** Shorter limit for local `file:` clones; longer limit for network remotes. */
+export function cloneTimeoutMsForUrl(url: string): number {
+  if (url.startsWith("file:")) {
+    return localCloneTimeoutMs;
+  }
+  return remoteCloneTimeoutMs;
+}
 
 export async function cloneGitRepository(input: {
   url: string;
@@ -29,7 +38,7 @@ export async function cloneGitRepository(input: {
     args.push("--branch", ref, "--single-branch");
   }
   args.push("--", input.url, input.destination);
-  await runGit(args, { timeoutMs: cloneTimeoutMs });
+  await runGit(args, { timeoutMs: cloneTimeoutMsForUrl(input.url) });
 
   const revision = (
     await runGit(["-C", input.destination, "rev-parse", "HEAD"], { timeoutMs: queryTimeoutMs })

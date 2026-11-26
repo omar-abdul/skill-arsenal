@@ -20,7 +20,7 @@ export async function installLocalSkill(input: {
   }
   const sourceRoot = path.resolve(input.source);
   const discovered = await discoverLocalSkills(sourceRoot);
-  const selected = selectDiscoveredSkill(discovered, input.skillId);
+  const selected = selectDiscoveredSkill(discovered.skills, input.skillId);
   const document = parseSkillDocument(await readUtf8File(skillDocumentPath(selected.directory)));
   const files = await readSkillTree(selected.directory);
   const contentHash = hashSkillTree(files);
@@ -31,7 +31,7 @@ export async function installLocalSkill(input: {
   if (document.license !== undefined) {
     record.license = document.license;
   }
-  return materializeSkill({
+  const result = await materializeSkill({
     home: input.home,
     document,
     files,
@@ -39,4 +39,5 @@ export async function installLocalSkill(input: {
     record,
     replace: input.replace,
   });
+  return { ...result, warnings: [...discovered.warnings, ...result.warnings] };
 }
