@@ -1,0 +1,41 @@
+---
+description: Van Sales POS goal modes, atomic close, residue TTL; follow root AGENTS.md + /goal-workflow
+alwaysApply: true
+---
+
+# Goal process
+
+Follow root [AGENTS.md](AGENTS.md), [architecture.md](architecture.md), and [requirements.md](requirements.md).
+
+## Modes
+
+| Mode | When | Loop |
+|---|---|---|
+| **A** | Auth/session, ownership/branch scope, money, WS auth, admin privilege, foundational schema | Implement → Reviewer → Corrector/Fixer → Verifier |
+| **A-light** | Maintainability, UX shell, seeds, docs, non-security polish, unchanged HTTP contracts | Implement → package test/check (below) |
+| **B** | Review only | Reviewer → ask → fix → Verifier |
+
+Orchestrator sets Mode + Why in `.cursor/workflow/GOAL.md` before implementation.
+
+## Skills
+
+- User `/goal-workflow`: `~/.cursor/skills/goal-workflow` (Windows and WSL homes must stay in sync)
+- Project: `.cursor/skills/goal-workflow` (Corrector naming; same modes/close rules)
+
+## Atomic close
+
+Same turn: check off `architecture.md` verify bullets + Current state; root `changelog.md`; clear root `progress.md`; workflow Backlog + Expires for Lows.
+
+## Drift canary
+
+If changelog already completed a phase/goal but architecture bullets are unchecked → sync docs only.
+
+## Tests
+
+| Touched | Gate |
+|---|---|
+| `apps/backend` | `pnpm --filter backend test` (unit + integration; Postgres for integration) |
+| `apps/dashboard` | `pnpm --filter dashboard check` |
+| `mobile_pos` | `flutter test` and `flutter analyze` in `mobile_pos/` |
+
+Lint/check-only is not enough when a `test` script exists.
