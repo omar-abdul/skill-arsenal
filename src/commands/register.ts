@@ -6,6 +6,10 @@ import { executeCommand } from "../output/present.js";
 import { resolveAgentIds } from "../application/agents.js";
 import { getSkills } from "../application/get-skills.js";
 import { initProject } from "../application/init-project.js";
+import { removeProjectSkill } from "../application/remove-project.js";
+import { projectStatus } from "../application/status.js";
+import { uninstallGlobalSkill } from "../application/uninstall-global.js";
+import { updateProjectSkills } from "../application/update-project.js";
 import { installGitSkill } from "../application/install-git.js";
 import { installLocalSkill } from "../application/install-local.js";
 import { gitCloneUrl } from "../git/source.js";
@@ -239,6 +243,127 @@ export function registerCommands(program: Command, runtime: Runtime): void {
           ),
           warnings: [],
           data: { results },
+        };
+      });
+    });
+
+  program
+    .command("status")
+    .description("Show whether project skills match the lock and the global library")
+    .action(async () => {
+      const { json, projectDir, agents } = globals();
+      await executeCommand(runtime, json, async () => {
+        const home = resolveArsenalHome(runtime.env, runtime.cwd);
+        const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
+        const [agentId] = await resolveAgentIds({
+          home,
+          explicit: agents,
+          env: runtime.env,
+          projectDir: resolvedProject,
+        });
+        if (agentId === undefined) {
+          throw invalidArguments("Pass --agent.");
+        }
+        const reported = await projectStatus({
+          home,
+          projectDir: resolvedProject,
+          agentId,
+        });
+        const lines = [
+          ...reported.project.map((row) => `project\t${row.status}\t${row.id}`),
+          ...reported.library.map((row) => `library\t${row.projectStatus}\t${row.id}`),
+        ];
+        return {
+          human: lines.length === 0 ? "No skills.\n" : textBlock(lines),
+          warnings: reported.warnings,
+          data: { agent: agentId, project: reported.project, library: reported.library },
+        };
+      });
+    });
+
+  program
+    .command("update")
+    .description("Copy newer global skills into the project without touching local edits")
+    .argument("[names...]", "Skill ids to update")
+    .option("--replace", "Overwrite a project copy that has local edits")
+    .action(async (names: string[], options: { replace?: boolean }) => {
+      const { json, projectDir, agents } = globals();
+      await executeCommand(runtime, json, async () => {
+        const home = resolveArsenalHome(runtime.env, runtime.cwd);
+        const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
+        const [agentId] = await resolveAgentIds({
+          home,
+          explicit: agents,
+          env: runtime.env,
+          projectDir: resolvedProject,
+        });
+        if (agentId === undefined) {
+          throw invalidArguments("Pass --agent.");
+        }
+        const updated = await updateProjectSkills({
+          home,
+          projectDir: resolvedProject,
+          agentId,
+          skillIds: names,
+          replace: options.replace === true,
+        });
+        const lines = updated.results.map(
+          (result) => `${result.status}\t${result.id}\t${result.path}`,
+        );
+        return {
+          human: lines.length === 0 ? "No project skills to update.\n" : textBlock(lines),
+          warnings: updated.warnings,
+          data: { results: updated.results },
+        };
+      });
+    });
+
+  program
+    .command("remove")
+    .description("Remove a managed project skill")
+    .argument("<name>", "Skill id to remove from the project")
+    .option("--replace", "Remove a project copy that has local edits")
+    .action(async (name: string, options: { replace?: boolean }) => {
+      const { json, projectDir, agents } = globals();
+      await executeCommand(runtime, json, async () => {
+        const home = resolveArsenalHome(runtime.env, runtime.cwd);
+        const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
+        const [agentId] = await resolveAgentIds({
+          home,
+          explicit: agents,
+          env: runtime.env,
+          projectDir: resolvedProject,
+        });
+        if (agentId === undefined) {
+          throw invalidArguments("Pass --agent.");
+        }
+        const removed = await removeProjectSkill({
+          projectDir: resolvedProject,
+          agentId,
+          skillId: name,
+          replace: options.replace === true,
+        });
+        return {
+          human: `removed\t${removed.id}\t${removed.path}\n`,
+          warnings: [],
+          data: { results: [removed] },
+        };
+      });
+    });
+
+  program
+    .command("uninstall")
+    .description("Remove a skill from the global library")
+    .argument("<name>", "Skill id to remove from the global library")
+    .action(async (name: string) => {
+      const { json } = globals();
+      await executeCommand(runtime, json, async () => {
+        const home = resolveArsenalHome(runtime.env, runtime.cwd);
+        const removed = await uninstallGlobalSkill({ home, skillId: name });
+        return {
+          human: `removed\t${removed.id}\n`,
+          warnings: [],
+          data: removed,
         };
       });
     });

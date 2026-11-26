@@ -1,0 +1,197 @@
+import { createHash } from "node:crypto";
+import { lstat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { requireAgent, type AgentId } from "../agents/adapters.js";
+import { conflict, isNodeError, notFound } from "../domain/errors.js";
+import type { LibrarySkillRecord, ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
+import { assertSkillId } from "../domain/skill-id.js";
+import { ensureLibrary, readLibraryLock } from "../library/store.js";
+import { readProjectLock, writeProjectLock } from "../project/lockfile.js";
+import { sourceForProject } from "../project/source.js";
+import { assertInsideRoot, portableRelative } from "../security/paths.js";
+import { withLock } from "../storage/lock.js";
+import { publishSkillDirectory } from "../storage/publish.js";
+import { hashSkillTree, readSkillTree, type SkillFile } from "../storage/skill-tree.js";
+
+export type UpdateStatus = "updated" | "unchanged" | "skipped";
+
+export type UpdateResult = {
+  id: string;
+  agent: AgentId;
+  status: UpdateStatus;
+  path: string;
+  contentHash: string;
+};
+
+type PlannedUpdate = {
+  id: string;
+  destination: string;
+  relativePath: string;
+  contentHash: string;
+  source: ProjectSkillRecord["source"];
+  files: SkillFile[] | null;
+  status: UpdateStatus;
+  record: ProjectSkillRecord | undefined;
+};
+
+function projectMutationLock(projectDir: string): string {
+  const digest = createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 16);
+  return path.join(tmpdir(), "arsenal-locks", digest);
+}
+
+async function onDiskHash(directory: string): Promise<string | null> {
+  try {
+    const info = await lstat(directory);
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      return null;
+    }
+  } catch (error: unknown) {
+    if (isNodeError(error, "ENOENT")) {
+      return null;
+    }
+    throw error;
+  }
+  return hashSkillTree(await readSkillTree(directory));
+}
+
+function withTarget(
+  record: ProjectSkillRecord | undefined,
+  agentId: AgentId,
+  relativePath: string,
+  contentHash: string,
+  source: ProjectSkillRecord["source"],
+): ProjectSkillRecord {
+  const kept = (record?.targets ?? []).filter((item) => item.agent !== agentId);
+  return {
+    source,
+    contentHash,
+    targets: [...kept, { agent: agentId, path: relativePath }],
+  };
+}
+
+export async function updateProjectSkills(input: {
+  home: string;
+  projectDir: string;
+  agentId: AgentId;
+  skillIds: readonly string[];
+  replace: boolean;
+}): Promise<{ results: UpdateResult[]; warnings: string[] }> {
+  const named = input.skillIds.map((skillId) => assertSkillId(skillId));
+  const layout = await ensureLibrary(input.home);
+  const agent = requireAgent(input.agentId);
+  const warnings: string[] = [];
+
+  return withLock(projectMutationLock(input.projectDir), async () => {
+    const libraryLock = await readLibraryLock(layout);
+    const lock = await readProjectLock(input.projectDir);
+    const next: ProjectLock = { schemaVersion: 1, skills: { ...lock.skills } };
+    const ids = named.length > 0 ? named : Object.keys(lock.skills).sort();
+    const plans: PlannedUpdate[] = [];
+
+    for (const id of ids) {
+      const global: LibrarySkillRecord | undefined = libraryLock.skills[id];
+      const record = next.skills[id];
+      const target = record?.targets.find((item) => item.agent === input.agentId);
+      const destination = assertInsideRoot(
+        input.projectDir,
+        target !== undefined
+          ? path.join(input.projectDir, target.path)
+          : path.join(agent.projectSkillRoot(input.projectDir), id),
+      );
+      const relativePath = portableRelative(input.projectDir, destination);
+      if (global === undefined) {
+        if (named.length > 0) {
+          throw notFound(`Global skill ${id} was not found.`);
+        }
+        continue;
+      }
+      const diskHash = await onDiskHash(destination);
+      const source = sourceForProject(global);
+      if (diskHash === null && named.length === 0) {
+        warnings.push(`Left ${id} missing. Pass the skill id to copy it again.`);
+        continue;
+      }
+      const locallyEdited =
+        diskHash !== null && record !== undefined && diskHash !== record.contentHash;
+      if (locallyEdited && !input.replace) {
+        if (named.length > 0) {
+          throw conflict(`Project skill ${id} has local edits. Pass --replace to overwrite them.`);
+        }
+        warnings.push(`Left ${id} in place because the project copy has local edits.`);
+        plans.push({
+          id,
+          destination,
+          relativePath,
+          contentHash: diskHash ?? global.contentHash,
+          source,
+          files: null,
+          status: "skipped",
+          record,
+        });
+        continue;
+      }
+      if (diskHash === global.contentHash) {
+        plans.push({
+          id,
+          destination,
+          relativePath,
+          contentHash: global.contentHash,
+          source,
+          files: null,
+          status: "unchanged",
+          record,
+        });
+        continue;
+      }
+      const globalDirectory = path.join(layout.skillsRoot, id);
+      if ((await onDiskHash(globalDirectory)) === null) {
+        throw notFound(`Global skill ${id} was not found.`);
+      }
+      plans.push({
+        id,
+        destination,
+        relativePath,
+        contentHash: global.contentHash,
+        source,
+        files: await readSkillTree(globalDirectory),
+        status: "updated",
+        record,
+      });
+    }
+
+    const results: UpdateResult[] = [];
+    for (const plan of plans) {
+      if (plan.files !== null) {
+        await publishSkillDirectory(layout.tmpRoot, plan.destination, plan.files);
+      }
+      const recorded = plan.record;
+      const target = recorded?.targets.find((item) => item.agent === input.agentId);
+      const lockMatches =
+        recorded !== undefined &&
+        recorded.contentHash === plan.contentHash &&
+        target?.path === plan.relativePath;
+      if (plan.status !== "skipped" && !lockMatches) {
+        next.skills[plan.id] = withTarget(
+          recorded,
+          input.agentId,
+          plan.relativePath,
+          plan.contentHash,
+          plan.source,
+        );
+      }
+      results.push({
+        id: plan.id,
+        agent: input.agentId,
+        status: plan.status,
+        path: plan.relativePath,
+        contentHash: plan.contentHash,
+      });
+    }
+
+    if (JSON.stringify(next) !== JSON.stringify(lock)) {
+      await writeProjectLock(input.projectDir, next);
+    }
+    return { results, warnings };
+  });
+}

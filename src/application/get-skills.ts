@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { requireAgent, type AgentId } from "../agents/adapters.js";
 import { conflict, invalidArguments, isNodeError, notFound } from "../domain/errors.js";
-import type { LibrarySkillRecord, ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
+import type { ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
 import { assertSkillId } from "../domain/skill-id.js";
 import { ensureLibrary, readLibraryLock } from "../library/store.js";
 import { readProjectLock, writeProjectLock } from "../project/lockfile.js";
+import { sourceForProject } from "../project/source.js";
 import { assertInsideRoot, portableRelative } from "../security/paths.js";
 import { withLock } from "../storage/lock.js";
 import { publishSkillDirectory } from "../storage/publish.js";
@@ -26,55 +27,6 @@ export type GetResult = {
 function projectMutationLock(projectDir: string): string {
   const digest = createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 16);
   return path.join(tmpdir(), "arsenal-locks", digest);
-}
-
-function sourceForProject(record: LibrarySkillRecord | undefined): ProjectSkillRecord["source"] {
-  if (record === undefined || record.source.kind === "local") {
-    return { kind: "local" };
-  }
-  if (record.source.path !== undefined) {
-    if (record.source.ref !== undefined && record.source.revision !== undefined) {
-      return {
-        kind: "git",
-        url: record.source.url,
-        path: record.source.path,
-        ref: record.source.ref,
-        revision: record.source.revision,
-      };
-    }
-    if (record.source.ref !== undefined) {
-      return {
-        kind: "git",
-        url: record.source.url,
-        path: record.source.path,
-        ref: record.source.ref,
-      };
-    }
-    if (record.source.revision !== undefined) {
-      return {
-        kind: "git",
-        url: record.source.url,
-        path: record.source.path,
-        revision: record.source.revision,
-      };
-    }
-    return { kind: "git", url: record.source.url, path: record.source.path };
-  }
-  if (record.source.ref !== undefined && record.source.revision !== undefined) {
-    return {
-      kind: "git",
-      url: record.source.url,
-      ref: record.source.ref,
-      revision: record.source.revision,
-    };
-  }
-  if (record.source.ref !== undefined) {
-    return { kind: "git", url: record.source.url, ref: record.source.ref };
-  }
-  if (record.source.revision !== undefined) {
-    return { kind: "git", url: record.source.url, revision: record.source.revision };
-  }
-  return { kind: "git", url: record.source.url };
 }
 
 async function pathExists(target: string): Promise<boolean> {

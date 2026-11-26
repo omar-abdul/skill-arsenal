@@ -1,0 +1,115 @@
+import { lstat } from "node:fs/promises";
+import path from "node:path";
+import { requireAgent, type AgentId } from "../agents/adapters.js";
+import { isNodeError } from "../domain/errors.js";
+import { ensureLibrary, readLibraryLock } from "../library/store.js";
+import { scanSkillDirectory } from "../library/scan.js";
+import { classifyDrift, type DriftKind } from "../project/drift.js";
+import { readProjectLock } from "../project/lockfile.js";
+import { assertInsideRoot, portableRelative } from "../security/paths.js";
+import { hashSkillTree, readSkillTree } from "../storage/skill-tree.js";
+
+export type ProjectDriftRow = {
+  id: string;
+  status: DriftKind;
+  path: string;
+  contentHash: string | null;
+  globalHash: string | null;
+};
+
+export type LibraryDriftRow = {
+  id: string;
+  contentHash: string;
+  projectStatus: DriftKind | "absent";
+};
+
+async function directoryHash(directory: string): Promise<string | null> {
+  try {
+    const info = await lstat(directory);
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      return null;
+    }
+  } catch (error: unknown) {
+    if (isNodeError(error, "ENOENT")) {
+      return null;
+    }
+    throw error;
+  }
+  return hashSkillTree(await readSkillTree(directory));
+}
+
+export async function projectStatus(input: {
+  home: string;
+  projectDir: string;
+  agentId: AgentId;
+}): Promise<{ project: ProjectDriftRow[]; library: LibraryDriftRow[]; warnings: string[] }> {
+  const layout = await ensureLibrary(input.home);
+  const libraryLock = await readLibraryLock(layout);
+  const projectLock = await readProjectLock(input.projectDir);
+  const root = requireAgent(input.agentId).projectSkillRoot(input.projectDir);
+  const scanned = await scanSkillDirectory(root);
+  const rows: ProjectDriftRow[] = [];
+  const seen = new Set<string>();
+
+  for (const skill of scanned.skills) {
+    seen.add(skill.id);
+    const relativePath = portableRelative(input.projectDir, skill.directory);
+    const record = projectLock.skills[skill.id];
+    const managed =
+      record !== undefined &&
+      record.targets.some(
+        (target) => target.agent === input.agentId && target.path === relativePath,
+      );
+    const globalHash = libraryLock.skills[skill.id]?.contentHash ?? null;
+    rows.push({
+      id: skill.id,
+      status: classifyDrift({
+        onDiskHash: skill.contentHash,
+        lockHash: managed ? record.contentHash : null,
+        globalHash,
+      }),
+      path: relativePath,
+      contentHash: skill.contentHash,
+      globalHash,
+    });
+  }
+
+  for (const [id, record] of Object.entries(projectLock.skills)) {
+    const target = record.targets.find((item) => item.agent === input.agentId);
+    if (target === undefined || seen.has(id)) {
+      continue;
+    }
+    const destination = assertInsideRoot(
+      input.projectDir,
+      path.join(input.projectDir, target.path),
+    );
+    const onDiskHash = await directoryHash(destination);
+    const globalHash = libraryLock.skills[id]?.contentHash ?? null;
+    rows.push({
+      id,
+      status: classifyDrift({
+        onDiskHash,
+        lockHash: record.contentHash,
+        globalHash,
+      }),
+      path: target.path,
+      contentHash: onDiskHash,
+      globalHash,
+    });
+  }
+
+  rows.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+
+  const library: LibraryDriftRow[] = Object.entries(libraryLock.skills)
+    .map(([id, record]): LibraryDriftRow => {
+      const projectRow = rows.find((row) => row.id === id);
+      return {
+        id,
+        contentHash: record.contentHash,
+        projectStatus: projectRow?.status ?? "absent",
+      };
+    })
+    .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+
+  return { project: rows, library, warnings: scanned.warnings };
+}

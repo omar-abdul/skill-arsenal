@@ -33,6 +33,10 @@ export async function readConfig(home: string): Promise<ArsenalConfig> {
   return readJsonSchema(libraryLayout(home).configPath, configSchema);
 }
 
+export async function writeLibraryLock(layout: LibraryLayout, lock: LibraryLock): Promise<void> {
+  await writeJsonAtomic(layout.lockfilePath, lock);
+}
+
 export async function readLibraryLock(layout: LibraryLayout): Promise<LibraryLock> {
   try {
     return await readJsonSchema(layout.lockfilePath, libraryLockSchema);
