@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { requireAgent } from "../agents/adapters.js";
+import { requireAgent, type AgentId } from "../agents/adapters.js";
 import { conflict, isNodeError } from "../domain/errors.js";
 import type { ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
 import { readProjectLock, writeProjectLock } from "../project/lockfile.js";
@@ -42,7 +42,7 @@ async function pathExists(target: string): Promise<boolean> {
 
 export type InitResult = {
   id: "skill-finder";
-  agent: "pi";
+  agent: AgentId;
   status: "installed" | "unchanged";
   path: string;
   contentHash: string;
@@ -58,7 +58,7 @@ export async function initProject(input: {
     const lock = await readProjectLock(input.projectDir);
     const next: ProjectLock = { schemaVersion: 1, skills: { ...lock.skills } };
     const results: InitResult[] = [];
-    const targets: { agent: "pi"; path: string }[] = [];
+    const targets: { agent: AgentId; path: string }[] = [];
 
     for (const agent of agents) {
       const destination = assertInsideRoot(

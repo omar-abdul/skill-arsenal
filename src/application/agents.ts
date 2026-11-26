@@ -1,19 +1,37 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { dedupeAgents, requireAgent } from "../agents/adapters.js";
+import {
+  dedupeAgents,
+  projectSkillRoots,
+  requireAgent,
+  type AgentId,
+} from "../agents/adapters.js";
+import { detectAgentFromEnvironment, detectAgentFromProject } from "../agents/detect.js";
 import { ArsenalError } from "../domain/errors.js";
 import { readConfig } from "../library/store.js";
 
-export async function resolveAgentIds(
-  home: string,
-  explicit: readonly string[],
-): Promise<string[]> {
-  const unique = dedupeAgents(explicit);
+const genericAgent: AgentId = "agents";
+
+export async function resolveAgentIds(input: {
+  home: string;
+  explicit: readonly string[];
+  env: NodeJS.ProcessEnv;
+  projectDir: string;
+}): Promise<AgentId[]> {
+  const unique = dedupeAgents(input.explicit);
   if (unique.length > 0) {
     return unique.map((agentId) => requireAgent(agentId).id);
   }
+  const fromEnvironment = detectAgentFromEnvironment(input.env);
+  if (fromEnvironment !== null) {
+    return [fromEnvironment];
+  }
+  const fromProject = await detectAgentFromProject(input.projectDir);
+  if (fromProject !== null) {
+    return [fromProject];
+  }
   try {
-    const config = await readConfig(home);
+    const config = await readConfig(input.home);
     if (config.preferredAgents.length === 1) {
       const preferred = config.preferredAgents[0];
       if (preferred !== undefined) {
@@ -25,19 +43,20 @@ export async function resolveAgentIds(
       throw error;
     }
   }
-  // Pi is the only adapter, so an omitted --agent is not a choice to interrupt.
-  return ["pi"];
+  return [genericAgent];
 }
 
 export async function skillInstalledInProject(
   projectDir: string,
   skillId: string,
 ): Promise<boolean> {
-  const destination = path.join(requireAgent("pi").projectSkillRoot(projectDir), skillId);
-  try {
-    await access(destination);
-    return true;
-  } catch {
-    return false;
+  for (const root of projectSkillRoots(projectDir)) {
+    try {
+      await access(path.join(root, skillId));
+      return true;
+    } catch {
+      continue;
+    }
   }
+  return false;
 }

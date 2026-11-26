@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { agentIds } from "../agents/adapters.js";
+
+const agentIdSchema = z.enum(agentIds);
 
 const skillIdSchema = z
   .string()
@@ -57,7 +60,7 @@ export const libraryLockSchema = z
 export const configSchema = z
   .object({
     schemaVersion: z.literal(1),
-    preferredAgents: z.array(z.literal("pi")),
+    preferredAgents: z.array(agentIdSchema),
     defaultSource: z.string().min(1),
     syncRemote: z.string().min(1),
     installPolicy: z.literal("confirm"),
@@ -86,7 +89,7 @@ const projectSkillSchema = z
     targets: z.array(
       z
         .object({
-          agent: z.literal("pi"),
+          agent: agentIdSchema,
           path: z.string().min(1),
         })
         .strict(),

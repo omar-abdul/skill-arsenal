@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { AgentId } from "../agents/adapters.js";
 import { ArsenalError, isNodeError } from "../domain/errors.js";
 import {
   configSchema,
@@ -24,7 +25,7 @@ export function emptyLibraryLock(): LibraryLock {
 }
 
 export async function ensureLibrary(home: string): Promise<LibraryLayout> {
-  const created = await createLibrary(home, ["pi"]);
+  const created = await createLibrary(home, []);
   return created.layout;
 }
 
@@ -45,7 +46,7 @@ export async function readLibraryLock(layout: LibraryLayout): Promise<LibraryLoc
 
 export async function createLibrary(
   home: string,
-  preferredAgents: "pi"[],
+  preferredAgents: readonly AgentId[],
 ): Promise<{ layout: LibraryLayout; created: boolean }> {
   const layout = libraryLayout(home);
   await mkdir(layout.skillsRoot, { recursive: true });
@@ -62,7 +63,7 @@ export async function createLibrary(
     }
     const config: ArsenalConfig = {
       schemaVersion: 1,
-      preferredAgents,
+      preferredAgents: [...preferredAgents],
       defaultSource: "personal",
       syncRemote: "origin",
       installPolicy: "confirm",

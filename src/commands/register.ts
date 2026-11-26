@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { dedupeAgents, requireAgent } from "../agents/adapters.js";
+import { dedupeAgents, requireAgent, type AgentId } from "../agents/adapters.js";
 import { executeCommand } from "../output/present.js";
 import { resolveAgentIds } from "../application/agents.js";
 import { getSkills } from "../application/get-skills.js";
@@ -51,7 +51,7 @@ export function registerCommands(program: Command, runtime: Runtime): void {
         if (options.repo !== undefined) {
           throw invalidArguments("Git remotes are not implemented yet. Run setup without --repo.");
         }
-        const preferredAgents: "pi"[] = [];
+        const preferredAgents: AgentId[] = [];
         for (const agentId of dedupeAgents(agents)) {
           preferredAgents.push(requireAgent(agentId).id);
         }
@@ -152,9 +152,14 @@ export function registerCommands(program: Command, runtime: Runtime): void {
         const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
         if (options.project === true) {
           const home = resolveArsenalHome(runtime.env, runtime.cwd);
-          const [agentId] = await resolveAgentIds(home, agents);
+          const [agentId] = await resolveAgentIds({
+            home,
+            explicit: agents,
+            env: runtime.env,
+            projectDir: resolvedProject,
+          });
           if (agentId === undefined) {
-            throw invalidArguments("Pass --agent pi.");
+            throw invalidArguments("Pass --agent.");
           }
           const listed = await listInstalledProjectSkills({
             projectDir: resolvedProject,
@@ -215,7 +220,12 @@ export function registerCommands(program: Command, runtime: Runtime): void {
       await executeCommand(runtime, json, async () => {
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
         const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
-        const agentIds = await resolveAgentIds(home, agents);
+        const agentIds = await resolveAgentIds({
+          home,
+          explicit: agents,
+          env: runtime.env,
+          projectDir: resolvedProject,
+        });
         const results = await getSkills({
           home,
           projectDir: resolvedProject,
@@ -241,9 +251,15 @@ export function registerCommands(program: Command, runtime: Runtime): void {
       const { json, projectDir, agents } = globals();
       await executeCommand(runtime, json, async () => {
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
-        const agentIds = await resolveAgentIds(home, agents);
+        const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
+        const agentIds = await resolveAgentIds({
+          home,
+          explicit: agents,
+          env: runtime.env,
+          projectDir: resolvedProject,
+        });
         const results = await initProject({
-          projectDir: await resolveProjectDir(runtime.cwd, projectDir),
+          projectDir: resolvedProject,
           agentIds,
           replace: options.replace === true,
         });

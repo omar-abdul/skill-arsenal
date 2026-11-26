@@ -99,10 +99,10 @@ describe("local library journey", () => {
         runtime,
       ),
     ).toBe(ExitCode.success);
-    const projectSkill = path.join(project, ".pi", "skills", "sveltekit", "SKILL.md");
+    const projectSkill = path.join(project, ".agents", "skills", "sveltekit", "SKILL.md");
     const references = path.join(
       project,
-      ".pi",
+      ".agents",
       "skills",
       "sveltekit",
       "references",
@@ -135,7 +135,7 @@ describe("local library journey", () => {
       await run(["node", "arsenal", "init", "--project-dir", project, "--json"], runtime),
     ).toBe(ExitCode.success);
     expect(
-      await readFile(path.join(project, ".pi", "skills", "skill-finder", "SKILL.md"), "utf8"),
+      await readFile(path.join(project, ".agents", "skills", "skill-finder", "SKILL.md"), "utf8"),
     ).toContain("name: skill-finder");
     io.out = "";
     expect(
@@ -174,7 +174,7 @@ describe("local library journey", () => {
       ExitCode.success,
     );
     expect(
-      await readFile(path.join(project, ".pi", "skills", "sveltekit", "SKILL.md"), "utf8"),
+      await readFile(path.join(project, ".agents", "skills", "sveltekit", "SKILL.md"), "utf8"),
     ).toContain("SvelteKit conventions");
   });
 

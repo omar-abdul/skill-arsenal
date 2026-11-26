@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { requireAgent } from "../agents/adapters.js";
+import { requireAgent, type AgentId } from "../agents/adapters.js";
 import { conflict, invalidArguments, isNodeError, notFound } from "../domain/errors.js";
 import type { LibrarySkillRecord, ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
 import { assertSkillId } from "../domain/skill-id.js";
@@ -17,7 +17,7 @@ export type CopyStatus = "installed" | "unchanged";
 
 export type GetResult = {
   id: string;
-  agent: "pi";
+  agent: AgentId;
   status: CopyStatus;
   path: string;
   contentHash: string;
@@ -94,7 +94,7 @@ type PlannedSkill = {
   files: SkillFile[];
   contentHash: string;
   source: ProjectSkillRecord["source"];
-  targets: { agent: "pi"; destination: string; relativePath: string }[];
+  targets: { agent: AgentId; destination: string; relativePath: string }[];
 };
 
 export async function getSkills(input: {

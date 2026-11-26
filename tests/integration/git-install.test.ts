@@ -113,7 +113,7 @@ describe("git install", () => {
         runtime,
       ),
     ).toBe(ExitCode.success);
-    const projectSkill = path.join(project, ".pi", "skills", "demo", "SKILL.md");
+    const projectSkill = path.join(project, ".agents", "skills", "demo", "SKILL.md");
     expect(await readFile(projectSkill, "utf8")).toContain("Demo skill");
 
     await writeFile(

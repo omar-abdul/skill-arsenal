@@ -1,34 +1,47 @@
 import path from "node:path";
 import { invalidArguments } from "../domain/errors.js";
 
+/** Project skill directories. Most agents read `.agents/skills`. */
+export const agentIds = ["agents", "claude-code", "cursor", "codex", "pi"] as const;
+
+export type AgentId = (typeof agentIds)[number];
+
 export type AgentAdapter = {
-  id: "pi";
+  id: AgentId;
   projectSkillRoot: (projectRoot: string) => string;
 };
 
-const piAdapter: AgentAdapter = {
-  id: "pi",
-  projectSkillRoot(projectRoot: string): string {
-    return path.join(projectRoot, ".pi", "skills");
-  },
-};
+function skillRoot(directory: string): (projectRoot: string) => string {
+  return (projectRoot: string) => path.join(projectRoot, directory, "skills");
+}
 
-const adapters: Record<string, AgentAdapter> = {
-  pi: piAdapter,
+const sharedSkills = skillRoot(".agents");
+
+const adapters: Record<AgentId, AgentAdapter> = {
+  agents: { id: "agents", projectSkillRoot: sharedSkills },
+  cursor: { id: "cursor", projectSkillRoot: sharedSkills },
+  codex: { id: "codex", projectSkillRoot: sharedSkills },
+  pi: { id: "pi", projectSkillRoot: sharedSkills },
+  "claude-code": { id: "claude-code", projectSkillRoot: skillRoot(".claude") },
 };
 
 export function requireAgent(agentId: string): AgentAdapter {
-  const adapter = adapters[agentId];
-  if (adapter === undefined) {
-    throw invalidArguments(`Unsupported agent "${agentId}". Supported agents: pi.`);
+  if (!isAgentId(agentId)) {
+    throw invalidArguments(
+      `Unsupported agent "${agentId}". Supported agents: ${agentIds.join(", ")}.`,
+    );
   }
-  return adapter;
+  return adapters[agentId];
 }
 
-export function dedupeAgents(agentIds: readonly string[]): string[] {
+export function isAgentId(value: string): value is AgentId {
+  return (agentIds as readonly string[]).includes(value);
+}
+
+export function dedupeAgents(agentIdsToKeep: readonly string[]): string[] {
   const seen = new Set<string>();
   const unique: string[] = [];
-  for (const agentId of agentIds) {
+  for (const agentId of agentIdsToKeep) {
     if (seen.has(agentId)) {
       continue;
     }
@@ -36,4 +49,12 @@ export function dedupeAgents(agentIds: readonly string[]): string[] {
     unique.push(agentId);
   }
   return unique;
+}
+
+export function projectSkillRoots(projectDir: string): string[] {
+  const roots = new Set<string>();
+  for (const adapter of Object.values(adapters)) {
+    roots.add(adapter.projectSkillRoot(projectDir));
+  }
+  return [...roots];
 }
