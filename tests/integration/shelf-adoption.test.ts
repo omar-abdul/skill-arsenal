@@ -68,7 +68,8 @@ describe("init AGENTS.md marked block", () => {
     let agents = await readFile(agentsPath, "utf8");
     expect(agents).toContain(agentsBlockStartMarker);
     expect(agents).toContain("skill-arsenal@0.1.0");
-    expect(agents).toContain("Skill Finder");
+    expect(agents).toContain("check the Arsenal registry");
+    expect(agents).toContain("get <id>");
     io.out = "";
 
     const { rm } = await import("node:fs/promises");
@@ -86,7 +87,10 @@ describe("init AGENTS.md marked block", () => {
     expect((await readFile(agentsPath, "utf8")).split("\n").length).toBe(lineCount);
     io.out = "";
 
-    const edited = agents.replace("Skill Finder", "Skill Finder EDITED");
+    const edited = agents.replace(
+      "check the Arsenal registry",
+      "check the Arsenal registry EDITED",
+    );
     await writeFile(agentsPath, edited, "utf8");
     expect(await run(["node", "arsenal", "init", "--json"], runtime)).toBe(ExitCode.conflict);
     expect(await readFile(agentsPath, "utf8")).toBe(edited);
@@ -96,8 +100,8 @@ describe("init AGENTS.md marked block", () => {
       ExitCode.success,
     );
     const refreshed = await readFile(agentsPath, "utf8");
-    expect(refreshed).toContain("Skill Finder");
-    expect(refreshed).not.toContain("Skill Finder EDITED");
+    expect(refreshed).toContain("check the Arsenal registry");
+    expect(refreshed).not.toContain("check the Arsenal registry EDITED");
     expect(refreshed.startsWith("# Custom guidance\nKeep this line.\n")).toBe(true);
   });
 

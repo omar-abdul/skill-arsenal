@@ -546,21 +546,16 @@ description: Discover and install missing project-relevant development skills fr
 
 1. Inspect existing project skills first. Prefer their instructions and
    versions.
-2. If relevant guidance is missing, ask the developer before using the pinned
-   `npx --yes skill-arsenal@<version>` command, which may download and run
-   package code. A committed Finder is not permission to download software.
-   Do not substitute another version or runner.
-3. If npx is unavailable, approval is denied or the package is inaccessible
-   offline, continue normally with existing project guidance.
-4. Run the selected runner's `search "<task keywords>" --json --non-interactive`
-   or `list --json --non-interactive` command.
-5. Select only clearly relevant missing skills. Explain the proposed additions
-   and obtain approval according to the developer's policy.
-6. Run the same runner's `get <skill-id> --agent <current-agent> --json
-   --non-interactive` command with the appropriate approval flags if needed.
-7. Read SKILL.md from the returned project-local path and relevant supporting
+2. Before the task, check the Arsenal registry with the pinned runner's
+   `list --json --non-interactive` command and read every id and description.
+   If that command fails, continue with skills already in the project. Do not
+   substitute another package version or runner.
+3. If this task needs a listed skill, or could use one, and that skill is not
+   already in the project, pull it in with `get <skill-id> --agent
+   <current-agent> --json --non-interactive`.
+4. Read SKILL.md from the returned project-local path and relevant supporting
    references. Do not substitute a global version for a project version.
-8. Continue the original task. Report installed files so the developer can
+5. Continue the original task. Report installed files so the developer can
    review and commit them.
 
 Do not install unrelated skills, automatically update project skills, execute

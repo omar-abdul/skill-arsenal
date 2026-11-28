@@ -5,3 +5,9 @@
 `init` creates or appends a marked block in the project's `AGENTS.md` and leaves the rest of the file alone. `install` follows a symlinked skill directory, copies the file bytes, and records Git provenance when a matching `skills-lock.json` or `.skill-lock.json` entry is usable. An invalid commit, a path that escapes, or a missing lock stays a local copy. The README leads with `npx --yes skill-arsenal`.
 
 Verified with `pnpm check` (exit 0: 85 passed, 1 skipped). No live agent session was run.
+
+## 2026-11-28 — Publish 0.1.0 and Skill Finder probe
+
+`skill-arsenal@0.1.0` is on npm. `pnpm build` marks `dist/cli.js` executable, and the package bin path is `dist/cli.js`. A temp SvelteKit app used `npx --yes skill-arsenal@0.1.0` to install the `sveltekit` skill into a dedicated `ARSENAL_HOME` and to write `AGENTS.md` plus Skill Finder. A clean-context agent, asked only to add an About route, ran `search` and `get` and copied that skill into the project before adding `src/routes/about/+page.svelte`.
+
+Verified with `npm view skill-arsenal version` (`0.1.0`) and `pnpm check` (exit 0: 85 passed, 1 skipped). The developer’s `~/.arsenal` was not created.

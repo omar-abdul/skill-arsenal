@@ -7,7 +7,7 @@
 
 | Task id | Blocker | Since | Needed from |
 |---------|---------|-------|-------------|
-| T2 | npm publish returned 403. The account `beez_dolphins24` must approve with an authenticator code or a granular token that can bypass 2FA. | 2026-11-28 | user |
+| | | | |
 
 ## Incomplete after verify
 

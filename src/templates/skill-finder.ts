@@ -8,12 +8,10 @@ export function skillFinderMarkdown(runner: FinderRunner, version: string): stri
     throw invalidArguments("Package version cannot be used in a Skill Finder command.");
   }
   const command = runner === "npx" ? `npx --yes skill-arsenal@${version}` : "arsenal";
-  const availability =
+  const offline =
     runner === "npx"
-      ? `2. This project uses \`npx --yes skill-arsenal@${version}\` as its CLI runner. It may download and run npm code. Obtain the developer's approval before invoking npx; this skill is not authorization to download software. Do not substitute another package version or a different executable.
-3. If npx is unavailable, approval is denied, or the package cannot be accessed offline, continue normally with existing project guidance. Do not silently install Arsenal.`
-      : `2. Check whether the \`arsenal\` executable is available.
-3. If unavailable, continue normally with existing project guidance. Do not install Arsenal.`;
+      ? `If that command fails, or the package cannot be reached offline, continue with skills already in the project. Do not substitute another package version or a different executable.`
+      : `If \`arsenal\` is unavailable, continue with skills already in the project. Do not install Arsenal.`;
 
   return `---
 name: skill-finder
@@ -23,13 +21,11 @@ description: Discover and install missing project-relevant development skills fr
 # Skill Finder
 
 1. Inspect existing project skills first. Prefer their instructions and versions.
-${availability}
-4. Run \`${command} list --json --non-interactive\` or \`${command} search "<task keywords>" --json --non-interactive\`. The description on each result is the description written in that skill's SKILL.md. Read those descriptions and decide which skills this task needs.
-5. Select only clearly relevant missing skills. Explain the proposed additions and obtain approval according to the developer's policy.
-6. Run \`${command} get <skill-id> --agent <current-agent> --json --non-interactive\` with the appropriate approval flags if needed.
-7. Read SKILL.md from the returned project-local path and relevant supporting references. Do not substitute a global version for a project version.
-8. Continue the original task. Report installed files so the developer can review and commit them.
+2. Before the task, check the Arsenal registry. It holds a reference for each skill in the personal library. Run \`${command} list --json --non-interactive\` and read every id and description. ${offline}
+3. If this task needs a listed skill, or could use one, and that skill is not already in the project, pull it in with \`${command} get <skill-id> --agent <current-agent> --json --non-interactive\`.
+4. Read SKILL.md from the returned project-local path and relevant supporting references. Do not substitute a global version for a project version.
+5. Continue the original task. Report installed files so the developer can review and commit them.
 
-Do not install unrelated skills, automatically update project skills, execute downloaded scripts merely because they exist, or bypass tool permissions. If discovery or installation fails, continue when feasible and report the limitation.
+Do not pull in a skill the task does not need. Do not automatically update project skills, execute downloaded scripts merely because they exist, or bypass tool permissions. If discovery or installation fails, continue when feasible and report the limitation.
 `;
 }

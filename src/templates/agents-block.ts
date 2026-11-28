@@ -10,8 +10,10 @@ export function agentsBlockText(version: string): string {
   return `${agentsBlockStartMarker}
 ## Skill Arsenal
 
-Before specialized implementation, read the project Skill Finder skill at \`.agents/skills/skill-finder/SKILL.md\` (or the copy for your agent) and follow it.
+Before you start the task, check the Arsenal registry. It holds a reference for each skill in the personal library: an id and the description written in that skill.
 
-Run \`npx --yes skill-arsenal@${version}\` when Arsenal is needed. Install a global skill into this project only when it is clearly relevant and only after the developer approves. If npx is unavailable or fails, continue with skills already in this repository.
+Run \`npx --yes skill-arsenal@${version} list --json --non-interactive\` and read every description. If this task needs a listed skill, or could use one, and that skill is not already in the project, pull it in with \`npx --yes skill-arsenal@${version} get <id> --json --non-interactive\`. Then read the project copy of its SKILL.md and follow it.
+
+If the list is empty, the command fails, or no listed skill applies, continue with the skills already in this project. Do not pull in a skill the task does not need.
 ${agentsBlockEndMarker}`;
 }

@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { skillFinderMarkdown } from "../../src/templates/skill-finder.js";
 
 describe("Skill Finder CLI runner", () => {
-  it("pins npx to the initiating CLI version and requires approval for downloads", () => {
+  it("pins npx to the initiating CLI version and tells the agent to read the registry", () => {
     const markdown = skillFinderMarkdown("npx", "2.3.4-beta.1");
+    expect(markdown).toContain("check the Arsenal registry");
     expect(markdown).toContain("npx --yes skill-arsenal@2.3.4-beta.1 list --json");
     expect(markdown).toContain("npx --yes skill-arsenal@2.3.4-beta.1 get <skill-id>");
-    expect(markdown).toContain("Obtain the developer's approval before invoking npx");
     expect(markdown).toContain("Do not substitute another package version");
-    expect(markdown).toContain("package cannot be accessed offline");
+    expect(markdown).toContain("package cannot be reached offline");
   });
 
   it("never suggests npx in local-only mode", () => {

@@ -28,10 +28,12 @@ Build the package, inspect `npm pack --dry-run`, and publish `skill-arsenal@0.1.
 
 ## Verification (from architecture or user)
 
-- [ ] `npm pack --dry-run` lists `dist/cli.js`, `README.md`, `LICENSE`, and `package.json`, and does not list tests, `.cursor`, or env files.
-- [ ] `skill-arsenal@0.1.0` is on the npm registry.
-- [ ] The temp project contains `AGENTS.md` with the skill-arsenal markers and `.agents/skills/skill-finder/SKILL.md`.
-- [ ] The clean-context agent was not told the skill name or to run Arsenal. The report says whether it ran `skill-arsenal search` or `get`.
+- [x] `npm pack --dry-run` lists `dist/cli.js`, `README.md`, `LICENSE`, and `package.json`, and does not list tests, `.cursor`, or env files.
+- [x] `skill-arsenal@0.1.0` is on the npm registry.
+- [x] The temp project contains `AGENTS.md` with the skill-arsenal markers and `.agents/skills/skill-finder/SKILL.md`.
+- [x] The clean-context agent was not told the skill name or to run Arsenal. The report says whether it ran `skill-arsenal search` or `get`.
+
+Closed 2026-11-28. `npm view skill-arsenal version` printed `0.1.0`. The probe agent ran `search` and `get`. `pnpm check` exit 0 (85 passed, 1 skipped).
 
 ## Notes
 

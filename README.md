@@ -68,7 +68,7 @@ npx --yes skill-arsenal@0.1.0 get sveltekit --agent claude-code
 npx --yes skill-arsenal@0.1.0 init
 ```
 
-By default, Finder uses the **npx command pinned to the version used by `init`**. It asks for approval before npx may download the CLI; if unavailable or offline, it continues without Arsenal. For an existing executable only, use `init --runner local`. Switching runner or upgrading Finder requires `init --replace` and selecting all previously initialized agent targets; local edits are never overwritten without `--replace`.
+By default, Finder and the `AGENTS.md` block use the **npx command pinned to the version used by `init`**. They tell the agent to list the personal registry, read each skill description, and pull in a listed skill when the task needs it or could use it. If that command fails, the agent continues with skills already in the project. For an existing executable only, use `init --runner local`. Switching runner or upgrading Finder requires `init --replace` and selecting all previously initialized agent targets; local edits are never overwritten without `--replace`.
 
 Commit the copied skill files with the rest of the project. Updating or removing the global library does not change those files.
 
