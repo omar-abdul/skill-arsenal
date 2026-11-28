@@ -30,3 +30,70 @@ jobs:
       - run: pnpm build
       - name: Install and exercise the packed CLI
         run: pnpm exec node tests/e2e/packed-smoke.mjs
+
+  publish:
+    name: Publish npm package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: npm-publish-skill-arsenal
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    # Configure this environment to allow deployments only from main. Its name
+    # must match the npm trusted-publisher configuration for this workflow.
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The verified matrix built and exercised the packed CLI. Build again in
+      # this clean job because workflow jobs do not share dist artifacts.
+      - run: pnpm build
+      - name: Install npm CLI with trusted-publishing support
+        run: npm install --global npm@11.5.1
+      - name: Check whether this version is already published
+        id: npm_version
+        shell: bash
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFile, readFile } from "node:fs/promises";
+
+          const manifest = JSON.parse(await readFile("package.json", "utf8"));
+          if (manifest.private === true) {
+            throw new Error("Refusing to publish a package marked private.");
+          }
+
+          const name = encodeURIComponent(manifest.name);
+          const version = encodeURIComponent(manifest.version);
+          const response = await fetch(`https://registry.npmjs.org/${name}/${version}`, {
+            headers: { Accept: "application/json" },
+          });
+
+          if (response.status === 404) {
+            console.log(`${manifest.name}@${manifest.version} is not published.`);
+            await appendFile(process.env.GITHUB_OUTPUT, "already_published=false\n");
+          } else if (response.ok) {
+            console.log(`${manifest.name}@${manifest.version} is already published; skipping.`);
+            await appendFile(process.env.GITHUB_OUTPUT, "already_published=true\n");
+          } else {
+            throw new Error(
+              `Could not determine npm publication status: ${response.status} ${response.statusText}`,
+            );
+          }
+          EOF
+      - name: Publish with npm trusted publishing and provenance
+        if: steps.npm_version.outputs.already_published == 'false'
+        run: npm publish --access public --provenance
