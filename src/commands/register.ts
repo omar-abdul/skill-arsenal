@@ -8,6 +8,7 @@ import { getSkills } from "../application/get-skills.js";
 import { initProject } from "../application/init-project.js";
 import { removeProjectSkill } from "../application/remove-project.js";
 import { projectStatus } from "../application/status.js";
+import { setupLibrary } from "../application/setup-library.js";
 import { uninstallGlobalSkill } from "../application/uninstall-global.js";
 import { updateProjectSkills } from "../application/update-project.js";
 import { installGitSkill } from "../application/install-git.js";
@@ -16,7 +17,6 @@ import { gitCloneUrl } from "../git/source.js";
 import { listGlobalSkills, listInstalledProjectSkills } from "../application/list-skills.js";
 import { searchGlobalSkills } from "../application/search-skills.js";
 import { invalidArguments, notFound } from "../domain/errors.js";
-import { createLibrary } from "../library/store.js";
 import { resolveProjectDir } from "../project/root.js";
 import type { Runtime } from "../runtime.js";
 import { resolveArsenalHome } from "../storage/home.js";
@@ -52,25 +52,27 @@ export function registerCommands(program: Command, runtime: Runtime): void {
     .action(async (options: { repo?: string }) => {
       const { json, agents } = globals();
       await executeCommand(runtime, json, async () => {
-        if (options.repo !== undefined) {
-          throw invalidArguments("Git remotes are not implemented yet. Run setup without --repo.");
-        }
         const preferredAgents: AgentId[] = [];
         for (const agentId of dedupeAgents(agents)) {
           preferredAgents.push(requireAgent(agentId).id);
         }
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
-        const createdLibrary = await createLibrary(home, preferredAgents);
-        const message = createdLibrary.created
-          ? `Created Arsenal home at ${createdLibrary.layout.home}\n`
-          : `Arsenal home already exists at ${createdLibrary.layout.home}\n`;
+        const result = await setupLibrary({
+          home,
+          preferredAgents,
+          ...(options.repo === undefined ? {} : { repo: options.repo }),
+        });
+        const message = result.created
+          ? `Created Arsenal home at ${result.home}\n`
+          : `Arsenal home already exists at ${result.home}\n`;
         return {
           human: message,
           warnings: [],
           data: {
-            home: createdLibrary.layout.home,
-            created: createdLibrary.created,
+            home: result.home,
+            created: result.created,
             preferredAgents,
+            remoteConfigured: result.remoteConfigured,
           },
         };
       });

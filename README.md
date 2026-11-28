@@ -20,6 +20,8 @@ arsenal --help
 
 The first time you install or list a skill, Arsenal creates `~/.arsenal`. Set `ARSENAL_HOME` if you want that directory somewhere else.
 
+To prepare a personal Git library, run `arsenal setup --repo <git-url>`. This initializes Git only inside the library directory and configures its `origin` remote. It does not fetch, clone, commit, or push anything; `push` and `pull` are not implemented yet. Repeating setup with the same remote is safe; a different existing remote is left unchanged and reported as a conflict. Do not put credentials in the URL.
+
 ## Add a skill to your library
 
 A bare name is fetched from the [skills.sh](https://skills.sh) catalog and cloned from the most-installed GitHub match:
@@ -94,18 +96,19 @@ arsenal uninstall sveltekit
 
 ## Everyday commands
 
-| Command                    | What it does                                     |
-| -------------------------- | ------------------------------------------------ |
-| `arsenal install <source>` | Add a skill to the global library                |
-| `arsenal list`             | List library skills and their descriptions       |
-| `arsenal list --project`   | List skills in the current project               |
-| `arsenal search <query>`   | Search the library by name, tag, and description |
-| `arsenal get <name>`       | Copy a library skill into the project            |
-| `arsenal init`             | Install Skill Finder into the project            |
-| `arsenal status`           | Show whether project skills match the library    |
-| `arsenal update [name]`    | Refresh clean project copies from the library    |
-| `arsenal remove <name>`    | Remove a managed project skill                   |
-| `arsenal uninstall <name>` | Remove a skill from the global library           |
+| Command                        | What it does                                               |
+| ------------------------------ | ---------------------------------------------------------- |
+| `arsenal setup [--repo <url>]` | Create local storage and optionally configure Git `origin` |
+| `arsenal install <source>`     | Add a skill to the global library                          |
+| `arsenal list`                 | List library skills and their descriptions                 |
+| `arsenal list --project`       | List skills in the current project                         |
+| `arsenal search <query>`       | Search the library by name, tag, and description           |
+| `arsenal get <name>`           | Copy a library skill into the project                      |
+| `arsenal init`                 | Install Skill Finder into the project                      |
+| `arsenal status`               | Show whether project skills match the library              |
+| `arsenal update [name]`        | Refresh clean project copies from the library              |
+| `arsenal remove <name>`        | Remove a managed project skill                             |
+| `arsenal uninstall <name>`     | Remove a skill from the global library                     |
 
 Flags you will use often:
 
