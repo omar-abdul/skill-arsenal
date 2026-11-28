@@ -134,9 +134,9 @@ describe("local library journey", () => {
     expect(
       await run(["node", "arsenal", "init", "--project-dir", project, "--json"], runtime),
     ).toBe(ExitCode.success);
-    expect(
-      await readFile(path.join(project, ".agents", "skills", "skill-finder", "SKILL.md"), "utf8"),
-    ).toContain("name: skill-finder");
+    const finderPath = path.join(project, ".agents", "skills", "skill-finder", "SKILL.md");
+    expect(await readFile(finderPath, "utf8")).toContain("name: skill-finder");
+    expect(await readFile(finderPath, "utf8")).toContain("npx --yes skill-arsenal@0.1.0");
     io.out = "";
     expect(
       await run(["node", "arsenal", "init", "--project-dir", project, "--json"], runtime),
@@ -176,6 +176,124 @@ describe("local library journey", () => {
     expect(
       await readFile(path.join(project, ".agents", "skills", "sveltekit", "SKILL.md"), "utf8"),
     ).toContain("SvelteKit conventions");
+  });
+
+  it("rejects partial multi-agent runner upgrades without changing files or their lock", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const { runtime } = capture(home, project);
+    const pi = path.join(project, ".agents", "skills", "skill-finder", "SKILL.md");
+    const claude = path.join(project, ".claude", "skills", "skill-finder", "SKILL.md");
+    const lockfile = path.join(project, "arsenal.lock.json");
+    expect(
+      await run(
+        [
+          "node",
+          "arsenal",
+          "init",
+          "--agent",
+          "pi",
+          "--agent",
+          "claude-code",
+          "--runner",
+          "local",
+          "--json",
+        ],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    const before = [
+      await readFile(pi, "utf8"),
+      await readFile(claude, "utf8"),
+      await readFile(lockfile, "utf8"),
+    ];
+    expect(
+      await run(
+        ["node", "arsenal", "init", "--agent", "pi", "--runner", "npx", "--replace", "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.conflict);
+    expect([
+      await readFile(pi, "utf8"),
+      await readFile(claude, "utf8"),
+      await readFile(lockfile, "utf8"),
+    ]).toEqual(before);
+    expect(
+      await run(
+        [
+          "node",
+          "arsenal",
+          "init",
+          "--agent",
+          "pi",
+          "--agent",
+          "claude-code",
+          "--runner",
+          "npx",
+          "--replace",
+          "--json",
+        ],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    expect(await readFile(pi, "utf8")).toContain("npx --yes skill-arsenal@0.1.0");
+    expect(await readFile(claude, "utf8")).toContain("npx --yes skill-arsenal@0.1.0");
+  });
+
+  it("preflights all Finder targets before writing the first", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const { runtime } = capture(home, project);
+    const managed = path.join(project, ".agents", "skills", "skill-finder", "SKILL.md");
+    const existing = path.join(project, ".claude", "skills", "skill-finder", "SKILL.md");
+    await mkdir(path.dirname(existing), { recursive: true });
+    await writeFile(
+      existing,
+      "---\nname: skill-finder\ndescription: Existing instructions\n---\n\n# Existing\n",
+    );
+    expect(
+      await run(
+        ["node", "arsenal", "init", "--agent", "pi", "--agent", "claude-code", "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.conflict);
+    await expect(readFile(managed, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(path.join(project, "arsenal.lock.json"), "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    expect(await readFile(existing, "utf8")).toContain("Existing instructions");
+  });
+
+  it("allows an explicit local-only runner without silently replacing the npx finder", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const { runtime, io } = capture(home, project);
+    const finderPath = path.join(project, ".agents", "skills", "skill-finder", "SKILL.md");
+    expect(await run(["node", "arsenal", "init", "--json"], runtime)).toBe(ExitCode.success);
+    const npxFinder = await readFile(finderPath, "utf8");
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "init", "--runner", "unsupported", "--json"], runtime),
+    ).toBe(ExitCode.invalid);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "invalid_arguments" } });
+    expect(await readFile(finderPath, "utf8")).toBe(npxFinder);
+    io.out = "";
+    expect(await run(["node", "arsenal", "init", "--runner", "local", "--json"], runtime)).toBe(
+      ExitCode.conflict,
+    );
+    expect(await readFile(finderPath, "utf8")).toBe(npxFinder);
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "init", "--runner", "local", "--replace", "--json"], runtime),
+    ).toBe(ExitCode.success);
+    const localFinder = await readFile(finderPath, "utf8");
+    expect(localFinder).toContain("arsenal list --json --non-interactive");
+    expect(localFinder).not.toContain("npx --yes");
+    io.out = "";
+    expect(await run(["node", "arsenal", "init", "--runner", "local", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({ data: { results: [{ status: "unchanged" }] } });
   });
 
   it.skipIf(process.platform === "win32")("rejects a skill that contains a symlink", async () => {

@@ -78,12 +78,13 @@ another.
 
 ### First machine
 
+After publication to npm (not yet complete), run the pinned CLI without a global install:
+
 ```sh
-npm install -g skill-arsenal
-arsenal setup
-arsenal install sveltekit
-arsenal install https://github.com/example/skills --skill flutter
-arsenal push
+npx --yes skill-arsenal@0.1.0 setup
+npx --yes skill-arsenal@0.1.0 install sveltekit
+npx --yes skill-arsenal@0.1.0 install https://github.com/example/skills --skill flutter
+npx --yes skill-arsenal@0.1.0 push
 ```
 
 `setup` creates storage, optionally configures a personal Git remote and records
@@ -95,7 +96,7 @@ assume an official public registry exists.
 
 ```sh
 cd my-project
-arsenal init --agent pi
+npx --yes skill-arsenal@0.1.0 init --agent pi
 ```
 
 The CLI installs Skill Finder. During a later task, the agent searches the
@@ -116,9 +117,8 @@ deterministically. Existing project skills are identified before selection.
 ### New computer
 
 ```sh
-npm install -g skill-arsenal
-arsenal setup --repo git@github.com:example/my-skills.git
-arsenal pull
+npx --yes skill-arsenal@0.1.0 setup --repo git@github.com:example/my-skills.git
+npx --yes skill-arsenal@0.1.0 pull
 ```
 
 An existing personal library is restored, including source metadata. Credentials
@@ -162,6 +162,8 @@ functionality.
 | `arsenal source refresh [name]`           | Refresh cached remote catalogs                               |
 | `arsenal source remove <name>`            | Remove source configuration, retain installed skills         |
 | `arsenal search <query> --remote`         | Search cached remote catalogs                                |
+
+The `arsenal` executable can be run from a pinned `npx --yes skill-arsenal@<version>` invocation; a global install is optional. `init` defaults to a Finder using npx pinned to the initiating CLI version, and `init --runner local` generates an existing-executable-only Finder. Changing the Finder runner or package version requires `init --replace` and selecting all previously installed agent targets; it must not make the lockfile claim unchanged targets were upgraded. npx package downloads require developer approval in agent-driven workflows and may not work offline; cached npm packages are not an offline guarantee.
 
 Personal remote setup accepts `--repo <url>` (defaults to `origin`), `-n, --name <remote>` to add another remote, and `--replace-remote` to explicitly change a remote URL. Remote names are lowercase slugs. `push [remote]` and `pull [remote]` default to `origin` when omitted. Changing a URL alone must never change which remote is selected for synchronization.
 
@@ -525,10 +527,12 @@ include target paths, hashes and action status (`installed`, `unchanged`,
 
 ## 8. Skill Finder design
 
-The Finder is a small static meta-skill, not a generated list of every global
-skill. It obtains current inventory dynamically, so installing a global skill
+The Finder is a small meta-skill, not a generated list of every global skill.
+It obtains current inventory dynamically, so installing a global skill
 immediately makes it discoverable to every initialized project. `reindex`
-repairs the cache; no project Finder rewrite is needed.
+repairs the cache; no project Finder rewrite is needed for library changes.
+The selected CLI runner and initiating package version are pinned into the
+project skill; changing either requires an explicit `init --replace`.
 
 Suggested template (agent-specific invocation details may vary):
 
@@ -542,16 +546,18 @@ description: Discover and install missing project-relevant development skills fr
 
 1. Inspect existing project skills first. Prefer their instructions and
    versions.
-2. If relevant guidance is missing, check whether the arsenal executable is
-   available.
-3. If unavailable, continue normally with existing project guidance. Do not
-   install Arsenal.
-4. Run `arsenal search "<task keywords>" --json --non-interactive` or
-   `arsenal list --json --non-interactive`.
+2. If relevant guidance is missing, ask the developer before using the pinned
+   `npx --yes skill-arsenal@<version>` command, which may download and run
+   package code. A committed Finder is not permission to download software.
+   Do not substitute another version or runner.
+3. If npx is unavailable, approval is denied or the package is inaccessible
+   offline, continue normally with existing project guidance.
+4. Run the selected runner's `search "<task keywords>" --json --non-interactive`
+   or `list --json --non-interactive` command.
 5. Select only clearly relevant missing skills. Explain the proposed additions
    and obtain approval according to the developer's policy.
-6. Run `arsenal get <skill-id> --agent <current-agent> --json --non-interactive`
-   with the appropriate approval flags if needed.
+6. Run the same runner's `get <skill-id> --agent <current-agent> --json
+   --non-interactive` command with the appropriate approval flags if needed.
 7. Read SKILL.md from the returned project-local path and relevant supporting
    references. Do not substitute a global version for a project version.
 8. Continue the original task. Report installed files so the developer can

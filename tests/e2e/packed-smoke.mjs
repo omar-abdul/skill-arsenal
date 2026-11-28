@@ -32,15 +32,19 @@ async function command(executable, args, options = {}) {
   }
 }
 
-async function runPnpm(args, options = {}) {
-  if (/\.cmd$/i.test(pnpm)) {
-    // Windows pnpm shims are cmd scripts, which execFile cannot launch directly.
-    const quoted = [pnpm, ...args].map((arg) => `"${arg.replaceAll('"', '""')}"`).join(" ");
+async function runExecutable(executable, args, options = {}) {
+  if (/\.cmd$/i.test(executable)) {
+    // Windows package-manager shims are cmd scripts, which execFile cannot launch directly.
+    const quoted = [executable, ...args].map((arg) => `"${arg.replaceAll('"', '""')}"`).join(" ");
     return command(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${quoted}"`], options);
   }
-  return /\.[cm]?js$/i.test(pnpm)
-    ? command(process.execPath, [pnpm, ...args], options)
-    : command(pnpm, args, options);
+  return /\.[cm]?js$/i.test(executable)
+    ? command(process.execPath, [executable, ...args], options)
+    : command(executable, args, options);
+}
+
+function runPnpm(args, options = {}) {
+  return runExecutable(pnpm, args, options);
 }
 
 const workspace = await mkdtemp(path.join(tmpdir(), "arsenal package smoke-"));
@@ -89,7 +93,26 @@ try {
   await arsenal(["setup", "--json"]);
   await arsenal(["install", source, "--json"]);
   await arsenal(["get", "portable-skill", "--project-dir", project, "--json"]);
-  await arsenal(["init", "--project-dir", project, "--json"]);
+  // npx downloads the same local archive into an isolated npm cache, without publishing it.
+  const npxEnv = { ...env, npm_config_cache: path.join(workspace, "npm cache") };
+  async function npxArsenal(args) {
+    const { stdout } = await runExecutable(
+      process.platform === "win32" ? "npx.cmd" : "npx",
+      ["--yes", "--package", archive, "--", "arsenal", ...args],
+      { cwd: project, env: npxEnv },
+    );
+    const result = JSON.parse(stdout);
+    assert.equal(result.ok, true, `npx CLI failed: ${stdout}`);
+    return result;
+  }
+  await npxArsenal(["init", "--project-dir", project, "--json"]);
+  const npxList = await npxArsenal(["list", "--project-dir", project, "--json"]);
+  assert.equal(npxList.data.skills[0].id, "portable-skill");
+  const finder = await readFile(
+    path.join(project, ".agents", "skills", "skill-finder", "SKILL.md"),
+    "utf8",
+  );
+  assert.ok(finder.includes(`npx --yes skill-arsenal@${manifest.version}`));
   const skillPath = path.join(".agents", "skills", "portable-skill");
   assert.match(await readFile(path.join(project, skillPath, "SKILL.md"), "utf8"), /Packed archive/);
   assert.match(

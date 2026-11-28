@@ -428,7 +428,8 @@ export function registerCommands(program: Command, runtime: Runtime): void {
     .command("init")
     .description("Install Skill Finder into the project")
     .option("--replace", "Overwrite a different Skill Finder copy")
-    .action(async (options: { replace?: boolean }) => {
+    .option("--runner <mode>", "Finder CLI runner: npx (default) or local")
+    .action(async (options: { replace?: boolean; runner?: string }) => {
       const { json, projectDir, agents } = globals();
       await executeCommand(runtime, json, async () => {
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
@@ -439,10 +440,20 @@ export function registerCommands(program: Command, runtime: Runtime): void {
           env: runtime.env,
           projectDir: resolvedProject,
         });
+        const runner = options.runner ?? "npx";
+        if (runner !== "npx" && runner !== "local") {
+          throw invalidArguments("--runner must be npx or local.");
+        }
+        const version = program.version();
+        if (version === undefined) {
+          throw invalidArguments("Package version is unavailable.");
+        }
         const results = await initProject({
           projectDir: resolvedProject,
           agentIds,
           replace: options.replace === true,
+          runner,
+          version,
         });
         return {
           human: textBlock(

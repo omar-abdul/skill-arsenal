@@ -2,23 +2,17 @@
 
 Arsenal keeps a personal library of agent skills on your machine and copies the ones you want into a project. The project copy is ordinary files. People who clone the project can read those skills without installing Arsenal.
 
-The command is `arsenal`.
+The CLI executable is `arsenal`; no global installation is required.
 
-## Install
+## Run with npx
 
-Install Node.js 22 or newer, then:
-
-```sh
-npm install -g skill-arsenal
-```
-
-Check that it is on your path:
+Install Node.js 22 or newer. **The package has not been published to npm yet**; once available, run the pinned release without installing it globally:
 
 ```sh
-arsenal --help
+npx --yes skill-arsenal@0.1.0 --help
 ```
 
-The first time you install or list a skill, Arsenal creates `~/.arsenal`. Set `ARSENAL_HOME` if you want that directory somewhere else.
+`npx` may download and execute the CLI, so use it only when you trust the package. You can replace the `npx --yes skill-arsenal@0.1.0` prefix in the examples below with `arsenal` if you have installed the CLI separately. Pin a version in scripts; updating that version is an explicit decision. The personal library persists between npx invocations in your OS home directory; set `ARSENAL_HOME` to choose another location. Prose and the command table use `arsenal` as shorthand for the CLI subcommands; use the npx prefix shown in examples unless you installed the executable separately.
 
 To prepare a personal Git library, run `arsenal setup --repo <git-url>`. This initializes Git only inside the library directory and configures its `origin` remote. Use `arsenal setup --repo <git-url> -n backup` to add another remote, or `arsenal setup --repo <new-url> --replace-remote` to deliberately change `origin` (combine with `-n backup` to change that remote instead). Names are lowercase slugs. Repeating setup with the same URL is safe; changing a remote without `--replace-remote` reports a conflict. Do not put credentials in the URL.
 
@@ -31,27 +25,27 @@ On another machine, run `arsenal setup --repo <git-url>` followed by `arsenal pu
 A bare name is fetched from the [skills.sh](https://skills.sh) catalog and cloned from the most-installed GitHub match:
 
 ```sh
-arsenal install find-skills
+npx --yes skill-arsenal@0.1.0 install find-skills
 ```
 
 A folder that already contains `SKILL.md` is copied from disk. Arsenal checks `./skills/<name>` and `./<name>` before it calls the catalog:
 
 ```sh
-arsenal install ./path/to/skill
+npx --yes skill-arsenal@0.1.0 install ./path/to/skill
 ```
 
 A Git repository can be a URL or a `host/owner/repo` shorthand. Pass `--skill` when the repository contains more than one skill, and `--ref` for a branch or tag:
 
 ```sh
-arsenal install https://github.com/example/skills.git --skill flutter
-arsenal install git@github.com:example/skills.git --ref main
+npx --yes skill-arsenal@0.1.0 install https://github.com/example/skills.git --skill flutter
+npx --yes skill-arsenal@0.1.0 install git@github.com:example/skills.git --ref main
 ```
 
 Installed skills live in `~/.arsenal/library/skills/<id>/`. `~/.arsenal/library/registry.json` is the catalog of that library. Each skill's name and description are the name and description written in its `SKILL.md`, and the catalog path is `skills/<id>` inside the same library. `arsenal list --json` prints that same description.
 
 ```sh
-arsenal list
-arsenal search sveltekit
+npx --yes skill-arsenal@0.1.0 list
+npx --yes skill-arsenal@0.1.0 search sveltekit
 ```
 
 ## Use a skill in a project
@@ -59,20 +53,22 @@ arsenal search sveltekit
 `arsenal get` copies a library skill into the current project. It does not download anything, and it does not change a project copy that already differs.
 
 ```sh
-arsenal get sveltekit
+npx --yes skill-arsenal@0.1.0 get sveltekit
 ```
 
 With no `--agent`, Arsenal uses the coding agent indicated by the environment, or by a single project marker such as `.cursor`, `.claude`, `.codex`, or `.pi`. Otherwise the skill is placed in `.agents/skills/<id>`, which Cursor, Codex, Pi, and many other agents already read. Claude Code uses `.claude/skills/<id>`. Pass `--agent` when you want a specific target:
 
 ```sh
-arsenal get sveltekit --agent claude-code
+npx --yes skill-arsenal@0.1.0 get sveltekit --agent claude-code
 ```
 
-`arsenal init` installs Skill Finder, a small project skill that tells an agent how to search your library and copy only the skills it needs.
+`init` installs Skill Finder, a small project skill that tells an agent how to search your library and copy only the skills it needs.
 
 ```sh
-arsenal init
+npx --yes skill-arsenal@0.1.0 init
 ```
+
+By default, Finder uses the **npx command pinned to the version used by `init`**. It asks for approval before npx may download the CLI; if unavailable or offline, it continues without Arsenal. For an existing executable only, use `init --runner local`. Switching runner or upgrading Finder requires `init --replace` and selecting all previously initialized agent targets; local edits are never overwritten without `--replace`.
 
 Commit the copied skill files with the rest of the project. Updating or removing the global library does not change those files.
 
@@ -81,21 +77,21 @@ Commit the copied skill files with the rest of the project. Updating or removing
 `arsenal status` compares the project copy with the lockfile and the global library. A skill is current, outdated, modified, missing, or unmanaged.
 
 ```sh
-arsenal status
+npx --yes skill-arsenal@0.1.0 status
 ```
 
 `arsenal update` refreshes outdated project copies from the library. A skill you edited stays as it is. Name that skill and pass `--replace` when you mean to overwrite the edits:
 
 ```sh
-arsenal update
-arsenal update sveltekit --replace
+npx --yes skill-arsenal@0.1.0 update
+npx --yes skill-arsenal@0.1.0 update sveltekit --replace
 ```
 
 `arsenal remove` deletes one managed project skill. `arsenal uninstall` deletes the global copy and leaves the project copy in place. Both keep a locally edited project skill unless you pass `--replace` to `remove`.
 
 ```sh
-arsenal remove sveltekit
-arsenal uninstall sveltekit
+npx --yes skill-arsenal@0.1.0 remove sveltekit
+npx --yes skill-arsenal@0.1.0 uninstall sveltekit
 ```
 
 ## Everyday commands
@@ -110,7 +106,7 @@ arsenal uninstall sveltekit
 | `arsenal list --project`                                        | List skills in the current project                        |
 | `arsenal search <query>`                                        | Search the library by name, tag, and description          |
 | `arsenal get <name>`                                            | Copy a library skill into the project                     |
-| `arsenal init`                                                  | Install Skill Finder into the project                     |
+| `arsenal init [--runner npx\|local]`                            | Install Skill Finder into the project                     |
 | `arsenal status`                                                | Show whether project skills match the library             |
 | `arsenal update [name]`                                         | Refresh clean project copies from the library             |
 | `arsenal remove <name>`                                         | Remove a managed project skill                            |
@@ -134,7 +130,7 @@ pnpm check
 pnpm dev -- --help
 ```
 
-`pnpm build` writes `dist/cli.js`. To test the **packed** CLI rather than the checkout, run `pnpm build` followed by `pnpm exec node tests/e2e/packed-smoke.mjs`. The smoke test creates an isolated temporary pnpm consumer, installs the tarball, copies a local skill into a Git project, and checks its collaborator clone. CI runs these checks on native Linux, macOS, and Windows; it does not exercise WSL or verify agent behavior. Product design notes are in [project.md](project.md).
+`pnpm build` writes `dist/cli.js`. To test the **packed** CLI rather than the checkout, run `pnpm build` followed by `pnpm exec node tests/e2e/packed-smoke.mjs`. The smoke test installs a local archive in an isolated pnpm consumer, invokes it through npx from an isolated npm cache, copies a local skill into a Git project, and checks its collaborator clone. CI runs these checks on native Linux, macOS, and Windows; it does not exercise WSL or verify agent behavior. Product design notes are in [project.md](project.md).
 
 ## License
 
