@@ -8,6 +8,7 @@ import { validateLibraryForSync } from "../library/validate-sync.js";
 import { verifyStagedLibrary } from "../library/staged-sync.js";
 import { libraryLayout } from "../storage/home.js";
 import { withLock } from "../storage/lock.js";
+import { recoverPendingPull } from "../storage/pull-transaction.js";
 import { assertRemoteName } from "./setup-library.js";
 
 const timeoutMs = 30_000;
@@ -36,6 +37,7 @@ export async function pushLibrary(input: {
   const remote = assertRemoteName(input.remote ?? "origin");
   const layout = libraryLayout(input.home);
   return withLock(layout.libraryLockPath, async () => {
+    await recoverPendingPull(layout);
     await mkdir(layout.tmpRoot, { recursive: true });
     // A fresh empty directory prevents an existing hooks path from being repurposed.
     const hooksPath = await mkdtemp(path.join(layout.tmpRoot, "git-hooks-"));

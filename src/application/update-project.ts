@@ -24,6 +24,8 @@ export type UpdateResult = {
   contentHash: string;
 };
 
+type GlobalTree = SkillFile[] | null | { error: unknown };
+
 type PlannedUpdate = {
   id: string;
   destination: string;
@@ -82,8 +84,30 @@ export async function updateProjectSkills(input: {
   const agent = requireAgent(input.agentId);
   const warnings: string[] = [];
 
-  return withLock(projectMutationLock(input.projectDir), async () => {
+  // Snapshot global metadata and bytes together; pull can replace the library once this lock ends.
+  // Release the library lock before acquiring the project lock to avoid lock-order inversion.
+  const { libraryLock, globalTrees } = await withLock(layout.libraryLockPath, async () => {
     const libraryLock = await readLibraryLock(layout);
+    const globalTrees = new Map<string, GlobalTree>();
+    for (const id of named.length > 0 ? named : Object.keys(libraryLock.skills)) {
+      if (libraryLock.skills[id] === undefined) continue;
+      const directory = path.join(layout.skillsRoot, id);
+      try {
+        const info = await lstat(directory);
+        globalTrees.set(
+          id,
+          info.isDirectory() && !info.isSymbolicLink() ? await readSkillTree(directory) : null,
+        );
+      } catch (error: unknown) {
+        // A global tree may not be needed (unchanged or locally edited project copy).
+        // Defer its read error until the update actually needs those bytes.
+        globalTrees.set(id, isNodeError(error, "ENOENT") ? null : { error });
+      }
+    }
+    return { libraryLock, globalTrees };
+  });
+
+  return withLock(projectMutationLock(input.projectDir), async () => {
     const lock = await readProjectLock(input.projectDir);
     const next: ProjectLock = { schemaVersion: 1, skills: { ...lock.skills } };
     const ids = named.length > 0 ? named : Object.keys(lock.skills).sort();
@@ -144,17 +168,18 @@ export async function updateProjectSkills(input: {
         });
         continue;
       }
-      const globalDirectory = path.join(layout.skillsRoot, id);
-      if ((await onDiskHash(globalDirectory)) === null) {
+      const files = globalTrees.get(id);
+      if (files === undefined || files === null) {
         throw notFound(`Global skill ${id} was not found.`);
       }
+      if (!Array.isArray(files)) throw files.error;
       plans.push({
         id,
         destination,
         relativePath,
         contentHash: global.contentHash,
         source,
-        files: await readSkillTree(globalDirectory),
+        files,
         status: "updated",
         record,
       });

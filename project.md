@@ -664,10 +664,14 @@ SSH agent or credential helper. Do not store tokens in URLs, config or logs.
 `--approve-redistribution` authorizes committing the validated, allowlisted library
 paths and pushing normally, after the developer has reviewed sharing rights.
 `pull` checks for local changes and uses fast-forward-only
-integration by default. Divergence returns a conflict with instructions for
-manual merge; never force-push or hard-reset. A new machine clones into an empty
-library directory; an existing nonempty directory requires explicit migration or
-reconciliation. Validate pulled content before making it available to agents. If
+integration by default. It clones into temporary storage without checkout,
+preflights Git tree paths and sizes, checks out and validates the candidate's
+lockfile, catalog and files, then replaces the library under a recoverable
+transaction marker while retaining local refs and machine configuration.
+Divergence returns a conflict with instructions for manual merge; never
+force-push or hard-reset. A new machine restores over an untouched setup
+scaffold; an existing nonempty unpublished directory requires explicit migration
+or reconciliation. Validate pulled content before making it available to agents. If
 push fails after local commit, retain the commit and report that it has not been
 uploaded.
 

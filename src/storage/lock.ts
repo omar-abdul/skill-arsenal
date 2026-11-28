@@ -24,7 +24,17 @@ export async function withLock<T>(lockPath: string, fn: () => Promise<T>): Promi
       const handle = await open(lockPath, "wx");
       try {
         await handle.writeFile(`${process.pid}\n${Date.now()}\n`, "utf8");
-        return await fn();
+        // Long-running Git operations must not look stale to a concurrent Arsenal process.
+        const heartbeat = setInterval(() => {
+          const now = new Date();
+          void handle.utimes(now, now).catch(() => undefined);
+        }, 60_000);
+        heartbeat.unref();
+        try {
+          return await fn();
+        } finally {
+          clearInterval(heartbeat);
+        }
       } finally {
         await handle.close();
         await rm(lockPath, { force: true });

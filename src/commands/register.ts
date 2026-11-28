@@ -9,6 +9,7 @@ import { initProject } from "../application/init-project.js";
 import { removeProjectSkill } from "../application/remove-project.js";
 import { projectStatus } from "../application/status.js";
 import { pushLibrary } from "../application/push-library.js";
+import { pullLibrary } from "../application/pull-library.js";
 import { setupLibrary } from "../application/setup-library.js";
 import { uninstallGlobalSkill } from "../application/uninstall-global.js";
 import { updateProjectSkills } from "../application/update-project.js";
@@ -106,6 +107,25 @@ export function registerCommands(program: Command, runtime: Runtime): void {
             result.status === "preview"
               ? `${result.diff}Preview only. Review content and redistribution rights, then pass --approve-redistribution to publish.\n`
               : `${result.diff}Pushed ${result.revision} to ${result.remote}.\n`,
+          warnings: [],
+          data: result,
+        };
+      });
+    });
+
+  program
+    .command("pull")
+    .description("Restore or fast-forward the personal library from a Git remote")
+    .argument("[remote]", "Configured remote (default: origin)")
+    .action(async (remote: string | undefined) => {
+      const { json } = globals();
+      await executeCommand(runtime, json, async () => {
+        const result = await pullLibrary({
+          home: resolveArsenalHome(runtime.env, runtime.cwd),
+          ...(remote === undefined ? {} : { remote }),
+        });
+        return {
+          human: `${result.status} library from ${result.remote} (${result.revision}).\n`,
           warnings: [],
           data: result,
         };

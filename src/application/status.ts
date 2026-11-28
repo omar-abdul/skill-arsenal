@@ -7,6 +7,7 @@ import { scanSkillDirectory } from "../library/scan.js";
 import { classifyDrift, type DriftKind } from "../project/drift.js";
 import { readProjectLock } from "../project/lockfile.js";
 import { assertInsideRoot, portableRelative } from "../security/paths.js";
+import { withLock } from "../storage/lock.js";
 import { hashSkillTree, readSkillTree } from "../storage/skill-tree.js";
 
 export type ProjectDriftRow = {
@@ -44,7 +45,7 @@ export async function projectStatus(input: {
   agentId: AgentId;
 }): Promise<{ project: ProjectDriftRow[]; library: LibraryDriftRow[]; warnings: string[] }> {
   const layout = await ensureLibrary(input.home);
-  const libraryLock = await readLibraryLock(layout);
+  const libraryLock = await withLock(layout.libraryLockPath, () => readLibraryLock(layout));
   const projectLock = await readProjectLock(input.projectDir);
   const root = requireAgent(input.agentId).projectSkillRoot(input.projectDir);
   const scanned = await scanSkillDirectory(root);

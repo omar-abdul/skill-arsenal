@@ -7,6 +7,7 @@ import { gitCloneUrl } from "../git/source.js";
 import { createLibrary } from "../library/store.js";
 import { libraryLayout } from "../storage/home.js";
 import { withLock } from "../storage/lock.js";
+import { recoverPendingPull } from "../storage/pull-transaction.js";
 
 const gitTimeoutMs = 15_000;
 
@@ -78,6 +79,7 @@ export async function setupLibrary(input: {
   const url = input.repo === undefined ? undefined : validatedRemoteUrl(input.repo);
   const layout = libraryLayout(input.home);
   return withLock(layout.libraryLockPath, async () => {
+    await recoverPendingPull(layout);
     await assertLibraryIsNotLink(layout.libraryRoot);
     const { created } = await createLibrary(input.home, input.preferredAgents);
     if (url === undefined || remote === undefined) {

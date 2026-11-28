@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentId } from "../agents/adapters.js";
-import { ArsenalError, isNodeError } from "../domain/errors.js";
+import { ArsenalError, isNodeError, rejected } from "../domain/errors.js";
 import {
   configSchema,
   libraryLockSchema,
@@ -11,8 +11,10 @@ import {
 } from "../domain/schemas.js";
 import { libraryLayout, type LibraryLayout } from "../storage/home.js";
 import { readJsonSchema, writeJsonAtomic } from "../storage/json.js";
+import { withLock } from "../storage/lock.js";
+import { recoverPendingPull } from "../storage/pull-transaction.js";
 
-const libraryGitignore = `# Machine-local config and cache live outside this directory.
+export const libraryGitignore = `# Machine-local config and cache live outside this directory.
 # Do not commit credentials into the personal library.
 `;
 
@@ -25,8 +27,12 @@ export function emptyLibraryLock(): LibraryLock {
 }
 
 export async function ensureLibrary(home: string): Promise<LibraryLayout> {
-  const created = await createLibrary(home, []);
-  return created.layout;
+  const layout = libraryLayout(home);
+  return withLock(layout.libraryLockPath, async () => {
+    await recoverPendingPull(layout);
+    const created = await createLibrary(home, []);
+    return created.layout;
+  });
 }
 
 export async function readConfig(home: string): Promise<ArsenalConfig> {
@@ -53,6 +59,15 @@ export async function createLibrary(
   preferredAgents: readonly AgentId[],
 ): Promise<{ layout: LibraryLayout; created: boolean }> {
   const layout = libraryLayout(home);
+  for (const target of [layout.libraryRoot, layout.skillsRoot]) {
+    try {
+      if ((await lstat(target)).isSymbolicLink()) {
+        throw rejected("The library and its skills directory must not be symlinks.");
+      }
+    } catch (error: unknown) {
+      if (!isNodeError(error, "ENOENT")) throw error;
+    }
+  }
   await mkdir(layout.skillsRoot, { recursive: true });
   await mkdir(path.join(layout.cacheRoot, "downloads"), { recursive: true });
   await mkdir(layout.locksRoot, { recursive: true });

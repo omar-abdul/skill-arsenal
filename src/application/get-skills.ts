@@ -63,37 +63,39 @@ export async function getSkills(input: {
   }
   const layout = await ensureLibrary(input.home);
   const agents = input.agentIds.map((agentId) => requireAgent(agentId));
-  const libraryLock = await readLibraryLock(layout);
-  const plans: PlannedSkill[] = [];
-
-  for (const requested of input.skillIds) {
-    const id = assertSkillId(requested);
-    const skillRoot = path.join(layout.skillsRoot, id);
-    if (!(await pathExists(skillRoot))) {
-      throw notFound(
-        `Global skill ${id} was not found. Run \`arsenal install ${id}\` to fetch it.`,
-      );
+  const plans = await withLock(layout.libraryLockPath, async (): Promise<PlannedSkill[]> => {
+    const libraryLock = await readLibraryLock(layout);
+    const planned: PlannedSkill[] = [];
+    for (const requested of input.skillIds) {
+      const id = assertSkillId(requested);
+      const skillRoot = path.join(layout.skillsRoot, id);
+      if (!(await pathExists(skillRoot))) {
+        throw notFound(
+          `Global skill ${id} was not found. Run \`arsenal install ${id}\` to fetch it.`,
+        );
+      }
+      const files = await readSkillTree(skillRoot);
+      const targets = agents.map((agent) => {
+        const destination = assertInsideRoot(
+          input.projectDir,
+          path.join(agent.projectSkillRoot(input.projectDir), id),
+        );
+        return {
+          agent: agent.id,
+          destination,
+          relativePath: portableRelative(input.projectDir, destination),
+        };
+      });
+      planned.push({
+        id,
+        files,
+        contentHash: hashSkillTree(files),
+        source: sourceForProject(libraryLock.skills[id]),
+        targets,
+      });
     }
-    const files = await readSkillTree(skillRoot);
-    const targets = agents.map((agent) => {
-      const destination = assertInsideRoot(
-        input.projectDir,
-        path.join(agent.projectSkillRoot(input.projectDir), id),
-      );
-      return {
-        agent: agent.id,
-        destination,
-        relativePath: portableRelative(input.projectDir, destination),
-      };
-    });
-    plans.push({
-      id,
-      files,
-      contentHash: hashSkillTree(files),
-      source: sourceForProject(libraryLock.skills[id]),
-      targets,
-    });
-  }
+    return planned;
+  });
 
   return withLock(projectMutationLock(input.projectDir), async () => {
     const results: GetResult[] = [];

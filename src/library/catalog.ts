@@ -28,7 +28,7 @@ function discoveryIndex(skills: readonly ScannedSkill[]): LibraryIndex {
 }
 
 /** Published catalog. Descriptions are the SKILL.md frontmatter, and paths stay inside this library. */
-function personalRegistry(skills: readonly ScannedSkill[]): Registry {
+export function personalRegistry(skills: readonly ScannedSkill[]): Registry {
   const seen = new Set<string>();
   const entries: Registry["skills"] = [];
   for (const skill of skills) {
@@ -64,9 +64,16 @@ export async function writeLibraryCatalog(
   }
   const registry = personalRegistry(skills);
   registrySchema.parse(registry);
+  await writeJsonAtomic(layout.registryPath, registry);
+  await writeLibraryIndex(layout, skills);
+}
+
+export async function writeLibraryIndex(
+  layout: LibraryLayout,
+  skills: readonly ScannedSkill[],
+): Promise<void> {
   const index = discoveryIndex(skills);
   libraryIndexSchema.parse(index);
-  await writeJsonAtomic(layout.registryPath, registry);
   await writeJsonAtomic(layout.indexPath, index);
 }
 
