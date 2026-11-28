@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import {
   access,
   mkdir,
+  realpath,
   mkdtemp,
   readFile,
   readdir,
@@ -89,9 +90,10 @@ describe("personal library remote setup", () => {
       data: { created: false, remoteConfigured: true },
     });
     expect(io.err).toBe("");
-    expect(await git(path.join(home, "library"), "remote", "get-url", "origin")).toBe(remote);
-    expect(await git(path.join(home, "library"), "rev-parse", "--show-toplevel")).toBe(
-      path.join(home, "library"),
+    const library = path.join(home, "library");
+    expect(await git(library, "remote", "get-url", "origin")).toBe(remote);
+    expect(await realpath(await git(library, "rev-parse", "--show-toplevel"))).toBe(
+      await realpath(library),
     );
     expect(await readFile(path.join(home, "library", "library.lock.json"), "utf8")).toBe(before);
     expect(

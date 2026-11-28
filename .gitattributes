@@ -1,0 +1,2 @@
+# Keep text checkout line endings stable across platforms and core.autocrlf settings.
+* text=auto eol=lf

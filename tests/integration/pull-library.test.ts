@@ -368,33 +368,40 @@ describe("personal library pull", () => {
     ).toContain("candidate change");
   });
 
-  it.skipIf(process.platform === "win32")(
-    "rejects case-folded directory collisions before checkout",
-    async () => {
-      const remote = await bare();
-      await setupAndPush(path.join(await tempDir(), "writer"), remote.url, await skill("Original"));
-      const clone = path.join(await tempDir(), "rogue");
-      await git(path.dirname(clone), "clone", remote.directory, clone);
-      await git(clone, "config", "user.name", "Rogue");
-      await git(clone, "config", "user.email", "rogue@example.com");
-      await mkdir(path.join(clone, "skills", "demo", "References"));
-      await writeFile(path.join(clone, "skills", "demo", "References", "extra.md"), "conflict\n");
-      await git(clone, "add", ".");
-      await git(clone, "commit", "-m", "colliding path");
-      await git(clone, "push", "origin", "main");
-      const home = path.join(await tempDir(), "reader");
-      const { runtime, io } = capture(home);
-      expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
-        ExitCode.success,
-      );
-      io.out = "";
-      expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.conflict);
-      expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
-      await expect(access(path.join(home, "library", "skills", "demo"))).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-    },
-  );
+  it("rejects case-folded directory collisions before checkout", async () => {
+    const remote = await bare();
+    await setupAndPush(path.join(await tempDir(), "writer"), remote.url, await skill("Original"));
+    const clone = path.join(await tempDir(), "rogue");
+    await git(path.dirname(clone), "clone", remote.directory, clone);
+    await git(clone, "config", "user.name", "Rogue");
+    await git(clone, "config", "user.email", "rogue@example.com");
+    // Construct the conflicting path in Git's index without asking a case-insensitive
+    // filesystem to materialize both `references` and `References` directories.
+    const blobPath = path.join(clone, "case-fold-collision");
+    await writeFile(blobPath, "conflict\n");
+    const oid = await git(clone, "hash-object", "-w", blobPath);
+    await rm(blobPath);
+    await git(
+      clone,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `100644,${oid},skills/demo/References/extra.md`,
+    );
+    await git(clone, "commit", "-m", "colliding path");
+    await git(clone, "push", "origin", "main");
+    const home = path.join(await tempDir(), "reader");
+    const { runtime, io } = capture(home);
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    io.out = "";
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.conflict);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
+    await expect(access(path.join(home, "library", "skills", "demo"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
 
   it("recovers an interrupted swap before initializing or reading the library", async () => {
     const remote = await bare();

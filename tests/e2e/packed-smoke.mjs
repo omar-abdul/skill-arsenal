@@ -64,7 +64,7 @@ try {
   await runPnpm(["--dir", consumer, "add", "--ignore-scripts", archive]);
   const installed = path.join(consumer, "node_modules", "skill-arsenal");
   const manifest = JSON.parse(await readFile(path.join(installed, "package.json"), "utf8"));
-  assert.equal(manifest.bin.arsenal, "./dist/cli.js");
+  assert.equal(manifest.bin.arsenal, "dist/cli.js");
   await access(path.join(installed, "dist", "cli.js"));
   await assert.rejects(access(path.join(installed, "src", "cli.ts")), { code: "ENOENT" });
   const env = { ...process.env, ARSENAL_HOME: home };
