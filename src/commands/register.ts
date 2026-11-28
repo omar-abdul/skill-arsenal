@@ -47,9 +47,11 @@ export function registerCommands(program: Command, runtime: Runtime): void {
 
   program
     .command("setup")
-    .description("Create the personal Arsenal home")
-    .option("--repo <url>", "Personal library Git remote")
-    .action(async (options: { repo?: string }) => {
+    .description("Create the personal Arsenal home and optionally configure a Git remote")
+    .option("--repo <url>", "Personal library Git remote URL")
+    .option("-n, --name <remote>", "Remote name (default: origin; requires --repo)")
+    .option("--replace-remote", "Change an existing remote URL (requires --repo)")
+    .action(async (options: { repo?: string; name?: string; replaceRemote?: boolean }) => {
       const { json, agents } = globals();
       await executeCommand(runtime, json, async () => {
         const preferredAgents: AgentId[] = [];
@@ -61,6 +63,8 @@ export function registerCommands(program: Command, runtime: Runtime): void {
           home,
           preferredAgents,
           ...(options.repo === undefined ? {} : { repo: options.repo }),
+          ...(options.name === undefined ? {} : { remoteName: options.name }),
+          replaceRemote: options.replaceRemote === true,
         });
         const message = result.created
           ? `Created Arsenal home at ${result.home}\n`
@@ -72,7 +76,9 @@ export function registerCommands(program: Command, runtime: Runtime): void {
             home: result.home,
             created: result.created,
             preferredAgents,
+            remote: result.remote,
             remoteConfigured: result.remoteConfigured,
+            remoteReplaced: result.remoteReplaced,
           },
         };
       });

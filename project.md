@@ -163,6 +163,8 @@ functionality.
 | `arsenal source remove <name>`            | Remove source configuration, retain installed skills         |
 | `arsenal search <query> --remote`         | Search cached remote catalogs                                |
 
+Personal remote setup accepts `--repo <url>` (defaults to `origin`), `-n, --name <remote>` to add another remote, and `--replace-remote` to explicitly change a remote URL. Remote names are lowercase slugs. `push [remote]` and `pull [remote]` default to `origin` when omitted. Changing a URL alone must never change which remote is selected for synchronization.
+
 Common flags: `--json`, `--non-interactive`, `--dry-run`, `--agent <id>`
 (repeatable), `--project-dir <path>`, `--yes` where supported. `--yes` is not
 permission to bypass agent sandbox or security controls. Non-interactive

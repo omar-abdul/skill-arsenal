@@ -133,6 +133,184 @@ describe("personal library remote setup", () => {
     expect(await readFile(path.join(home, "library", "library.lock.json"), "utf8")).toBe(before);
   });
 
+  it("adds named remotes and replaces only the explicitly selected remote", async () => {
+    const home = path.join(await tempDir(), "arsenal");
+    const { runtime, io } = capture(home, await tempDir());
+    const origin = "https://example.com/first.git";
+    const backup = "https://example.com/backup.git";
+    const replacement = "https://example.com/second.git";
+    const library = path.join(home, "library");
+    expect(await run(["node", "arsenal", "setup", "--repo", origin, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "setup", "--repo", backup, "-n", "backup", "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      ok: true,
+      data: { remote: "backup", remoteConfigured: true, remoteReplaced: false },
+    });
+    expect(await git(library, "remote", "get-url", "origin")).toBe(origin);
+    expect(await git(library, "remote", "get-url", "backup")).toBe(backup);
+    io.out = "";
+    expect(
+      await run(
+        ["node", "arsenal", "setup", "--repo", replacement, "-n", "backup", "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.conflict);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await git(library, "remote", "get-url", "backup")).toBe(backup);
+    io.out = "";
+    expect(
+      await run(
+        [
+          "node",
+          "arsenal",
+          "setup",
+          "--repo",
+          replacement,
+          "-n",
+          "backup",
+          "--replace-remote",
+          "--json",
+        ],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      ok: true,
+      data: { remote: "backup", remoteConfigured: true, remoteReplaced: true },
+    });
+    expect(await git(library, "remote", "get-url", "origin")).toBe(origin);
+    expect(await git(library, "remote", "get-url", "backup")).toBe(replacement);
+    io.out = "";
+    expect(
+      await run(
+        ["node", "arsenal", "setup", "--repo", replacement, "--replace-remote", "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      ok: true,
+      data: { remote: "origin", remoteReplaced: true },
+    });
+    expect(await git(library, "remote", "get-url", "origin")).toBe(replacement);
+    expect(await git(library, "remote", "get-url", "backup")).toBe(replacement);
+  });
+
+  it.each(["pushurl", "url"])(
+    "does not claim to replace a remote with multiple destinations: %s",
+    async (field) => {
+      const home = path.join(await tempDir(), "arsenal");
+      const { runtime, io } = capture(home, await tempDir());
+      const oldUrl = "https://example.com/old.git";
+      const otherUrl = "https://example.com/other.git";
+      expect(await run(["node", "arsenal", "setup", "--repo", oldUrl, "--json"], runtime)).toBe(
+        ExitCode.success,
+      );
+      const library = path.join(home, "library");
+      await git(library, "config", "--local", "--add", `remote.origin.${field}`, otherUrl);
+      io.out = "";
+      expect(
+        await run(
+          [
+            "node",
+            "arsenal",
+            "setup",
+            "--repo",
+            "https://example.com/new.git",
+            "--replace-remote",
+            "--json",
+          ],
+          runtime,
+        ),
+      ).toBe(ExitCode.conflict);
+      expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
+      expect(await git(library, "config", "--local", "--get-all", "remote.origin.url")).toContain(
+        oldUrl,
+      );
+      expect(
+        await git(library, "config", "--local", "--get-all", `remote.origin.${field}`),
+      ).toContain(otherUrl);
+    },
+  );
+
+  it.each([
+    ["--name", "invalid option"],
+    ["-n", "Backup"],
+    ["-n", "../origin"],
+    ["-n", "-bad"],
+  ])("rejects unsafe remote names before setup: %s %s", async (flag, value) => {
+    const home = path.join(await tempDir(), "arsenal");
+    const { runtime, io } = capture(home, await tempDir());
+    expect(
+      await run(
+        [
+          "node",
+          "arsenal",
+          "setup",
+          "--repo",
+          "https://example.com/skills.git",
+          flag,
+          value,
+          "--json",
+        ],
+        runtime,
+      ),
+    ).toBe(ExitCode.invalid);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "invalid_arguments" } });
+    await expect(access(path.join(home, "config.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each([{ args: ["-n", "backup"] }, { args: ["--replace-remote"] }])(
+    "requires --repo for remote options: $args",
+    async ({ args }) => {
+      const home = path.join(await tempDir(), "arsenal");
+      const { runtime, io } = capture(home, await tempDir());
+      expect(await run(["node", "arsenal", "setup", ...args, "--json"], runtime)).toBe(
+        ExitCode.invalid,
+      );
+      expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "invalid_arguments" } });
+      await expect(access(path.join(home, "config.json"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    },
+  );
+
+  it("rejects case-colliding names rather than silently adding a second remote", async () => {
+    const home = path.join(await tempDir(), "arsenal");
+    const { runtime, io } = capture(home, await tempDir());
+    expect(
+      await run(
+        ["node", "arsenal", "setup", "--repo", "https://example.com/a.git", "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    const library = path.join(home, "library");
+    await git(library, "remote", "add", "Backup", "https://example.com/old.git");
+    io.out = "";
+    expect(
+      await run(
+        [
+          "node",
+          "arsenal",
+          "setup",
+          "--repo",
+          "https://example.com/new.git",
+          "--name",
+          "backup",
+          "--replace-remote",
+          "--json",
+        ],
+        runtime,
+      ),
+    ).toBe(ExitCode.conflict);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await git(library, "remote", "get-url", "Backup")).toBe("https://example.com/old.git");
+  });
+
   it.each([
     "https://user:token@example.com/private.git",
     "http://example.com/library.git",

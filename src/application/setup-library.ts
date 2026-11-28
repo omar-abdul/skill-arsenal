@@ -1,7 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { AgentId } from "../agents/adapters.js";
-import { conflict, isNodeError, rejected } from "../domain/errors.js";
+import { conflict, invalidArguments, isNodeError, rejected } from "../domain/errors.js";
 import { runGit } from "../git/exec.js";
 import { gitCloneUrl } from "../git/source.js";
 import { createLibrary } from "../library/store.js";
@@ -9,6 +9,14 @@ import { libraryLayout } from "../storage/home.js";
 import { withLock } from "../storage/lock.js";
 
 const gitTimeoutMs = 15_000;
+
+/** Deliberately narrower than Git's full ref grammar: one portable, unambiguous name. */
+export function assertRemoteName(name: string): string {
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(name)) {
+    throw invalidArguments("Remote name must be a lowercase slug starting with a letter.");
+  }
+  return name;
+}
 
 function validatedRemoteUrl(value: string): string {
   const url = gitCloneUrl(value);
@@ -49,15 +57,37 @@ export async function setupLibrary(input: {
   home: string;
   preferredAgents: readonly AgentId[];
   repo?: string;
-}): Promise<{ created: boolean; home: string; remoteConfigured: boolean }> {
-  // Reject credentialed/unsupported URLs before creating any personal storage.
+  remoteName?: string;
+  replaceRemote?: boolean;
+}): Promise<{
+  created: boolean;
+  home: string;
+  remote: string | undefined;
+  remoteConfigured: boolean;
+  remoteReplaced: boolean;
+}> {
+  // Reject invalid names/URLs and meaningless options before creating personal storage.
+  if (
+    input.repo === undefined &&
+    (input.remoteName !== undefined || input.replaceRemote === true)
+  ) {
+    throw invalidArguments("--name and --replace-remote require --repo <url>.");
+  }
+  const remote =
+    input.repo === undefined ? undefined : assertRemoteName(input.remoteName ?? "origin");
   const url = input.repo === undefined ? undefined : validatedRemoteUrl(input.repo);
   const layout = libraryLayout(input.home);
   return withLock(layout.libraryLockPath, async () => {
     await assertLibraryIsNotLink(layout.libraryRoot);
     const { created } = await createLibrary(input.home, input.preferredAgents);
-    if (url === undefined) {
-      return { created, home: layout.home, remoteConfigured: false };
+    if (url === undefined || remote === undefined) {
+      return {
+        created,
+        home: layout.home,
+        remote: undefined,
+        remoteConfigured: false,
+        remoteReplaced: false,
+      };
     }
     if (!(await hasOwnGitDirectory(layout.libraryRoot))) {
       // Git init retains existing skills and metadata; setup never fetches or merges.
@@ -78,28 +108,53 @@ export async function setupLibrary(input: {
     ) {
       throw rejected("The library must be its own Git working tree.");
     }
-    const remoteName = "origin";
     const remotes = (
       await runGit(["-C", layout.libraryRoot, "remote"], { timeoutMs: gitTimeoutMs })
     ).split(/\r?\n/);
-    if (remotes.includes(remoteName)) {
+    // Case-fold collisions are ambiguous on case-insensitive filesystems and in CLI usage.
+    const existingName = remotes.find((name) => name.toLowerCase() === remote);
+    if (existingName !== undefined) {
+      if (existingName !== remote) {
+        throw conflict(`A remote named ${remote} already exists with different capitalization.`);
+      }
+      const settings = await runGit(
+        ["-C", layout.libraryRoot, "config", "--local", "--list", "--null"],
+        {
+          timeoutMs: gitTimeoutMs,
+        },
+      );
+      const keys = settings.split("\0").map((entry) => entry.split("\n", 1)[0]);
+      const urlKey = `remote.${remote}.url`;
+      if (
+        keys.filter((key) => key === urlKey).length !== 1 ||
+        keys.includes(`remote.${remote}.pushurl`)
+      ) {
+        throw conflict(
+          `Remote ${remote} has multiple URLs or a separate push URL. Resolve it manually.`,
+        );
+      }
       const existing = (
-        await runGit(
-          ["-C", layout.libraryRoot, "config", "--local", "--get", `remote.${remoteName}.url`],
-          {
-            timeoutMs: gitTimeoutMs,
-          },
-        )
+        await runGit(["-C", layout.libraryRoot, "config", "--local", "--get", urlKey], {
+          timeoutMs: gitTimeoutMs,
+        })
       ).trim();
       if (existing !== url) {
-        // Never leak an existing URL, which may have been set up outside Arsenal with a secret.
-        throw conflict("The library already has a different origin remote. Resolve it manually.");
+        if (input.replaceRemote !== true) {
+          // Never leak an existing URL, which may have been set up outside Arsenal with a secret.
+          throw conflict(
+            `Remote ${remote} has a different URL. Pass --replace-remote to change it.`,
+          );
+        }
+        await runGit(["-C", layout.libraryRoot, "remote", "set-url", remote, url], {
+          timeoutMs: gitTimeoutMs,
+        });
+        return { created, home: layout.home, remote, remoteConfigured: true, remoteReplaced: true };
       }
-      return { created, home: layout.home, remoteConfigured: false };
+      return { created, home: layout.home, remote, remoteConfigured: false, remoteReplaced: false };
     }
-    await runGit(["-C", layout.libraryRoot, "remote", "add", remoteName, url], {
+    await runGit(["-C", layout.libraryRoot, "remote", "add", remote, url], {
       timeoutMs: gitTimeoutMs,
     });
-    return { created, home: layout.home, remoteConfigured: true };
+    return { created, home: layout.home, remote, remoteConfigured: true, remoteReplaced: false };
   });
 }
