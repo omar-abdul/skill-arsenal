@@ -178,7 +178,7 @@ describe("local library journey", () => {
     ).toContain("SvelteKit conventions");
   });
 
-  it("rejects a skill that contains a symlink", async () => {
+  it.skipIf(process.platform === "win32")("rejects a skill that contains a symlink", async () => {
     const home = await tempDir();
     const project = await tempDir();
     const source = path.join(await tempDir(), "linked");

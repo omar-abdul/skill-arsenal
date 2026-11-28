@@ -764,7 +764,9 @@ histories, offline local operations, multi-skill repositories, modified targets,
 interrupted writes, concurrent processes, private credential failure. End-to-end
 tests: install packed npm tarball on Linux, macOS and Windows; include WSL and
 paths with spaces; initialize project, acquire skill, materialize it, commit and
-clone into an environment without Arsenal.
+clone into an environment without Arsenal. The current CI matrix runs checks,
+build and packed-package smoke tests on native Linux, macOS and Windows. WSL
+coverage and actual agent evaluation remain separate release gates.
 
 Agent evaluation is a separate release concern. Build a fixture library with
 relevant, irrelevant and conflicting skills. Run representative tasks against a

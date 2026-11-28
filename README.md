@@ -134,7 +134,7 @@ pnpm check
 pnpm dev -- --help
 ```
 
-`pnpm build` writes `dist/cli.js`. Product design notes are in [project.md](project.md).
+`pnpm build` writes `dist/cli.js`. To test the **packed** CLI rather than the checkout, run `pnpm build` followed by `pnpm exec node tests/e2e/packed-smoke.mjs`. The smoke test creates an isolated temporary pnpm consumer, installs the tarball, copies a local skill into a Git project, and checks its collaborator clone. CI runs these checks on native Linux, macOS, and Windows; it does not exercise WSL or verify agent behavior. Product design notes are in [project.md](project.md).
 
 ## License
 
