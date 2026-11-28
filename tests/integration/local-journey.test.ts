@@ -296,18 +296,23 @@ describe("local library journey", () => {
     expect(JSON.parse(io.out)).toMatchObject({ data: { results: [{ status: "unchanged" }] } });
   });
 
-  it.skipIf(process.platform === "win32")("rejects a skill that contains a symlink", async () => {
-    const home = await tempDir();
-    const project = await tempDir();
-    const source = path.join(await tempDir(), "linked");
-    await writeSkill(source, "Linked skill");
-    await symlink(path.join(source, "SKILL.md"), path.join(source, "alias.md"));
-    const { runtime, io } = capture(home, project);
-    expect(await run(["node", "arsenal", "setup", "--json"], runtime)).toBe(ExitCode.success);
-    io.out = "";
-    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
-      ExitCode.rejected,
-    );
-    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "rejected" } });
-  });
+  it.skipIf(process.platform === "win32")(
+    "rejects a skill whose in-tree symlink escapes the skill directory",
+    async () => {
+      const home = await tempDir();
+      const project = await tempDir();
+      const source = path.join(await tempDir(), "linked");
+      await writeSkill(source, "Linked skill");
+      const outside = path.join(await tempDir(), "outside.md");
+      await writeFile(outside, "outside\n", "utf8");
+      await symlink(outside, path.join(source, "alias.md"));
+      const { runtime, io } = capture(home, project);
+      expect(await run(["node", "arsenal", "setup", "--json"], runtime)).toBe(ExitCode.success);
+      io.out = "";
+      expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+        ExitCode.rejected,
+      );
+      expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "rejected" } });
+    },
+  );
 });

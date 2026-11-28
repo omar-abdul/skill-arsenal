@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "arsenal": "./dist/cli.js"
+    "arsenal": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -17,7 +17,7 @@
   },
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/mark-cli-executable.mjs",
     "dev": "tsx src/cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",

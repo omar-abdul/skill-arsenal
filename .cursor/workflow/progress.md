@@ -7,7 +7,7 @@
 
 | Task id | Blocker | Since | Needed from |
 |---------|---------|-------|-------------|
-| | | | |
+| T2 | npm publish returned 403. The account `beez_dolphins24` must approve with an authenticator code or a granular token that can bypass 2FA. | 2026-11-28 | user |
 
 ## Incomplete after verify
 
@@ -43,6 +43,22 @@
 - Expires: 2026-12-26
 - Updated: 2026-11-26
 
+### B4 — Spurious AGENTS.md end marker before start
+- Related findings: R4
+- Status: deferred
+- What's left: Search for `<!-- skill-arsenal:end -->` only after the start marker. A marker that appears before the start is a broken block, not a reason to append a second one.
+- Why: Low
+- Expires: 2026-12-28
+- Updated: 2026-11-28
+
+### B5 — Non-atomic AGENTS.md writes
+- Related findings: R5
+- Status: deferred
+- What's left: Write `AGENTS.md` through a temp file and atomic rename, the same way the project lock is written.
+- Why: Low
+- Expires: 2026-12-28
+- Updated: 2026-11-28
+
 ## Open questions
 
-- [x] Silent discovery skips are install warnings (R9, fixed with R2).
+- [x] Silent discovery skips are install warnings (prior run, fixed).

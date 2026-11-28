@@ -1,4 +1,4 @@
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { ArsenalError, invalidArguments, isNodeError, rejected } from "../domain/errors.js";
 import { skillLimits } from "../security/limits.js";
@@ -35,9 +35,12 @@ export async function discoverLocalSkills(sourceRoot: string): Promise<DiscoverL
     throw error;
   }
   if (rootInfo.isSymbolicLink()) {
-    throw rejected("Source must not be a symlink.");
-  }
-  if (!rootInfo.isDirectory()) {
+    const resolved = await realpath(sourceRoot);
+    const resolvedInfo = await lstat(resolved);
+    if (!resolvedInfo.isDirectory()) {
+      throw invalidArguments("Install a local directory. Git URLs are not implemented yet.");
+    }
+  } else if (!rootInfo.isDirectory()) {
     throw invalidArguments("Install a local directory. Git URLs are not implemented yet.");
   }
 

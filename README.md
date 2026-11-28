@@ -28,7 +28,7 @@ A bare name is fetched from the [skills.sh](https://skills.sh) catalog and clone
 npx --yes skill-arsenal@0.1.0 install find-skills
 ```
 
-A folder that already contains `SKILL.md` is copied from disk. Arsenal checks `./skills/<name>` and `./<name>` before it calls the catalog:
+A folder that already contains `SKILL.md` is copied from disk. The path may be a symlink to a skill directory (for example a project skill installed by `npx skills`); Arsenal follows that link and copies regular file bytes into the library without storing symlinks. When a nearby `skills-lock.json` or `.skill-lock.json` lists the skill, the library lock records the Git provenance from that entry; otherwise the source stays `local`. Arsenal checks `./skills/<name>` and `./<name>` before it calls the catalog:
 
 ```sh
 npx --yes skill-arsenal@0.1.0 install ./path/to/skill
@@ -62,7 +62,7 @@ With no `--agent`, Arsenal uses the coding agent indicated by the environment, o
 npx --yes skill-arsenal@0.1.0 get sveltekit --agent claude-code
 ```
 
-`init` installs Skill Finder, a small project skill that tells an agent how to search your library and copy only the skills it needs.
+`init` installs Skill Finder, a small project skill that tells an agent how to search your library and copy only the skills it needs. It also creates or appends a marked block in the project root `AGENTS.md` (between `<!-- skill-arsenal:start -->` and `<!-- skill-arsenal:end -->`). Existing text outside that block is left unchanged. If the block was edited, pass `init --replace` to refresh only that region.
 
 ```sh
 npx --yes skill-arsenal@0.1.0 init

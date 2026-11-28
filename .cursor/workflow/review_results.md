@@ -1,7 +1,7 @@
 # Review results — Shelf adoption
 
 - Date: 2026-11-28
-- Mode: initial
+- Mode: verify
 - Scope: `src/templates/agents-block.ts`, `src/application/agents-md.ts`, `src/application/init-project.ts`, `src/application/install-local.ts`, `src/library/discover.ts`, `src/library/skills-lock.ts`, `src/storage/skill-tree.ts`, `src/commands/register.ts`, `project.md`, `README.md`, `tests/integration/shelf-adoption.test.ts`, `tests/integration/local-journey.test.ts`
 - Goal: GOAL.md — Shelf adoption: AGENTS.md, symlink import, provenance, npx docs
 
@@ -12,8 +12,8 @@
 | R1 | Medium | fixed | `src/library/skills-lock.ts` | Present but invalid `commit` still yields `kind: "git"` |
 | R2 | Medium | fixed | `src/application/init-project.ts` | `init` may persist Skill Finder before `AGENTS.md` sync fails |
 | R3 | Medium | fixed | `tests/integration/shelf-adoption.test.ts` | Path-safety regressions untested |
-| R4 | Low | open | `src/application/agents-md.ts` | Spurious end marker can append a second block |
-| R5 | Low | open | `src/application/agents-md.ts` | Non-atomic `AGENTS.md` writes |
+| R4 | Low | deferred | `src/application/agents-md.ts` | Spurious end marker can append a second block |
+| R5 | Low | deferred | `src/application/agents-md.ts` | Non-atomic `AGENTS.md` writes |
 
 ## Assessment overview
 
@@ -65,7 +65,7 @@ None.
 
 ### R4 — Spurious end marker can append a second block
 - Severity: Low
-- Status: open
+- Status: deferred
 - Path: `src/application/agents-md.ts`
 - Area: cohesiveness
 - Finding: `endIdx` is the first `<!-- skill-arsenal:end -->` in the file, even when it appears before the start marker. The condition `endIdx < startIdx` then appends a second block instead of treating the markers as broken.
@@ -74,7 +74,7 @@ None.
 
 ### R5 — Non-atomic `AGENTS.md` writes
 - Severity: Low
-- Status: open
+- Status: deferred
 - Path: `src/application/agents-md.ts`
 - Area: blast-radius
 - Finding: `AGENTS.md` is written with `writeFile`. Other project and library writes use a temp file and replace.
@@ -85,4 +85,8 @@ None.
 
 | Finding id | Prior status | Verify result | Notes |
 |------------|--------------|---------------|-------|
-| | | | |
+| R1 | fixed | fixed | Invalid non-empty `commit` returns null. Regression test present. Orchestrator `pnpm check` exit 0 on 2026-11-28. |
+| R2 | fixed | fixed | `AGENTS.md` sync runs before Skill Finder and the project lock. Symlink `AGENTS.md` test asserts no partial init. |
+| R3 | fixed | fixed | Tests cover symlink `AGENTS.md`, `skillPath` with `..`, and an invalid commit. |
+| R4 | open | deferred | Low. Moved to workflow progress Backlog B4. Expires 2026-12-28. |
+| R5 | open | deferred | Low. Moved to workflow progress Backlog B5. Expires 2026-12-28. |

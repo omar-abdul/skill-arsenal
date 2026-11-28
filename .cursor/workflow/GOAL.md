@@ -1,36 +1,38 @@
-# GOAL — Live skill tests and review
+# GOAL — Publish 0.1.0 and probe Skill Finder
 
 - **Architecture id:** n/a
-- **Mode:** A
-- **Why:** The user asked to review the skill-install work and the tests, not only to get a green suite.
-- **Started:** 2026-11-26
-- **Owner run:** skill-arsenal live skills
+- **Mode:** A-light
+- **Why:** Release smoke and an invocation check. No auth, ownership, or schema change.
+- **Started:** 2026-11-28
+- **Owner run:** skill-arsenal publish probe
 
 ## Summary
 
-Comprehensive tests must show that bare skill names and the named GitHub repositories install into the personal library, that `registry.json` copies each description from `SKILL.md`, and that `get` places the skill in `.agents/skills`. A reviewer then checks that work and those tests.
+Build the package, inspect `npm pack --dry-run`, and publish `skill-arsenal@0.1.0`. In a new directory, use the published CLI to install one skills.sh skill into the personal library and run `init`. A second agent, with no mention of Arsenal or the skill name, gets a normal task in that project. Record whether it searches the library and copies the skill.
 
 ## Scope in
 
-- Tests for `find-skills` (`vercel-labs/skills`), `hyperframes-cli` (`heygen-com/hyperframes`), and `agent-browser` (`vercel-labs/agent-browser`).
-- Registry description equality, list JSON, and project copy under `.agents/skills`.
-- Review of the skill acquisition, catalog, and new tests.
+- `pnpm build`, then `npm pack --dry-run`.
+- `npm publish` of the current 0.1.0 package after the dry-run is clean.
+- One temporary project outside this repository.
+- One skills.sh skill installed with the published CLI into `ARSENAL_HOME` for that probe, defaulting to the user library only if a dedicated home is not set. This probe uses a dedicated `ARSENAL_HOME` under the temp project so the developer library is not modified.
+- `init` in that project.
+- A clean-context agent prompted with a task that matches the installed skill, without naming Arsenal or the skill.
 
 ## Scope out
 
-- `arsenal push` / `pull`, `source add`, and publishing the library.
-- Using the developer’s real `~/.arsenal` or credentials.
 - Git commit or push.
+- `arsenal push` of any library.
+- Changes to product source unless publish is blocked by a package defect.
+- Live-test backlog items B1–B5.
 
 ## Verification (from architecture or user)
 
-- [x] Bare `arsenal install <name>` installs each of the three skills into a temporary library.
-- [x] `library/registry.json` name and description match that skill’s `SKILL.md` frontmatter, with source path `skills/<id>`.
-- [x] `arsenal list --json` returns that same description.
-- [x] `arsenal get <id>` writes `.agents/skills/<id>/SKILL.md` and does not touch the global copy afterward.
-- [x] `pnpm test` passes offline. `pnpm test:live` installs the three skills.
-- [x] Reviewer findings for Critical, High, and in-scope Medium are closed or explicitly deferred.
+- [ ] `npm pack --dry-run` lists `dist/cli.js`, `README.md`, `LICENSE`, and `package.json`, and does not list tests, `.cursor`, or env files.
+- [ ] `skill-arsenal@0.1.0` is on the npm registry.
+- [ ] The temp project contains `AGENTS.md` with the skill-arsenal markers and `.agents/skills/skill-finder/SKILL.md`.
+- [ ] The clean-context agent was not told the skill name or to run Arsenal. The report says whether it ran `skill-arsenal search` or `get`.
 
 ## Notes
 
-No root `architecture.md`. Do not invent a G-id. Tests must set `ARSENAL_HOME` to a temp directory. Live GitHub and skills.sh calls need network. Raise Vitest timeouts above the default 5s.
+No root `architecture.md`. The package was unpublished at the start of this run. npm credentials stay in the user npm login; do not print tokens.

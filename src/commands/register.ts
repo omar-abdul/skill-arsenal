@@ -448,7 +448,7 @@ export function registerCommands(program: Command, runtime: Runtime): void {
         if (version === undefined) {
           throw invalidArguments("Package version is unavailable.");
         }
-        const results = await initProject({
+        const { results, agentsMd } = await initProject({
           projectDir: resolvedProject,
           agentIds,
           replace: options.replace === true,
@@ -456,11 +456,12 @@ export function registerCommands(program: Command, runtime: Runtime): void {
           version,
         });
         return {
-          human: textBlock(
-            results.map((result) => `${result.status}\t${result.id}\t${result.path}`),
-          ),
+          human: textBlock([
+            ...results.map((result) => `${result.status}\t${result.id}\t${result.path}`),
+            `${agentsMd}\tAGENTS.md\tarsenal-block`,
+          ]),
           warnings: [],
-          data: { results },
+          data: { results, agentsMd },
         };
       });
     });
@@ -472,7 +473,12 @@ async function isLocalDirectory(localPath: string, source: string): Promise<bool
   }
   try {
     const info = await lstat(localPath);
-    return info.isDirectory() && !info.isSymbolicLink();
+    if (info.isSymbolicLink()) {
+      const { stat } = await import("node:fs/promises");
+      const target = await stat(localPath);
+      return target.isDirectory();
+    }
+    return info.isDirectory();
   } catch {
     return false;
   }

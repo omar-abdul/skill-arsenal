@@ -571,7 +571,9 @@ limitation.
 
 The template alone cannot guarantee invocation. Evaluate native skill discovery
 first; optionally offer an explicit opt-in instruction snippet for agent
-guidance files, without silently rewriting AGENTS.md or equivalent. If an agent
+guidance files. `init` may create or append only the marked `AGENTS.md` region
+between `<!-- skill-arsenal:start -->` and `<!-- skill-arsenal:end -->`; other
+text is left unchanged unless `--replace` refreshes that block. If an agent
 does not refresh its catalog mid-session, explicitly read the returned file; a
 restart may still be required for native discovery later.
 

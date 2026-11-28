@@ -1,9 +1,10 @@
 import { constants, type OpenMode } from "node:fs";
-import { lstat, mkdir, open, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isNodeError, rejected } from "../domain/errors.js";
 import { skillLimits } from "../security/limits.js";
 import { assertInsideRoot, assertPortableSegment } from "../security/paths.js";
+import { libraryLayout } from "./home.js";
 import { hashSkillFiles } from "./hash.js";
 
 export type SkillFile = {
@@ -89,6 +90,127 @@ export async function readSkillTree(root: string): Promise<SkillFile[]> {
   }
 
   await walk(root, "", 0);
+  if (!files.some((file) => file.relativePath === "SKILL.md")) {
+    throw rejected("Skill is missing SKILL.md.");
+  }
+  return files;
+}
+
+function isPathInsideRoot(root: string, target: string): boolean {
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(target);
+  const relative = path.relative(resolvedRoot, resolvedTarget);
+  if (relative === "") {
+    return true;
+  }
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+function assertOutsideArsenalLibrary(target: string, arsenalHome: string): void {
+  const layout = libraryLayout(arsenalHome);
+  if (isPathInsideRoot(layout.home, target)) {
+    throw rejected("Refusing to import from inside the Arsenal library.");
+  }
+}
+
+function assertInsideResolvedSkillRoot(resolvedRoot: string, target: string, label: string): void {
+  if (!isPathInsideRoot(resolvedRoot, target)) {
+    throw rejected(`Refusing to import path outside skill directory: ${label}.`);
+  }
+}
+
+/** Read a skill tree from disk, following in-tree file symlinks and rejecting escapes. */
+export async function readSkillTreeForInstall(
+  walkRoot: string,
+  arsenalHome: string,
+): Promise<SkillFile[]> {
+  const resolvedRoot = await realpath(walkRoot);
+  assertOutsideArsenalLibrary(resolvedRoot, arsenalHome);
+
+  const files: SkillFile[] = [];
+  let totalBytes = 0;
+
+  async function walk(directory: string, prefix: string, depth: number): Promise<void> {
+    if (depth > skillLimits.maxDepth) {
+      throw rejected(`Skill tree is deeper than ${skillLimits.maxDepth} levels.`);
+    }
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name === ".git" || entry.name === "node_modules") {
+        continue;
+      }
+      assertPortableSegment(entry.name);
+      const relativePath = prefix.length === 0 ? entry.name : `${prefix}/${entry.name}`;
+      const fullPath = path.join(directory, entry.name);
+
+      if (entry.isSymbolicLink()) {
+        let targetPath: string;
+        try {
+          targetPath = await realpath(fullPath);
+        } catch {
+          throw rejected(`Refusing to import symlink ${relativePath}.`);
+        }
+        assertOutsideArsenalLibrary(targetPath, arsenalHome);
+        assertInsideResolvedSkillRoot(resolvedRoot, targetPath, relativePath);
+        const targetInfo = await lstat(targetPath);
+        if (targetInfo.isDirectory()) {
+          throw rejected(`Refusing to import symlink directory ${relativePath}.`);
+        }
+        if (!targetInfo.isFile()) {
+          throw rejected(`Refusing to import special file ${relativePath}.`);
+        }
+        const bytes = await readRegularFile(targetPath);
+        totalBytes += bytes.length;
+        if (totalBytes > skillLimits.maxTotalBytes) {
+          throw rejected(`Skill exceeds the ${skillLimits.maxTotalBytes} byte limit.`);
+        }
+        files.push({
+          relativePath,
+          bytes,
+          executable: (targetInfo.mode & 0o111) !== 0,
+        });
+        if (files.length > skillLimits.maxFiles) {
+          throw rejected(`Skill exceeds the ${skillLimits.maxFiles} file limit.`);
+        }
+        continue;
+      }
+
+      if (entry.isDirectory()) {
+        await walk(fullPath, relativePath, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) {
+        throw rejected(`Refusing to import special file ${relativePath}.`);
+      }
+      let realFilePath: string;
+      try {
+        realFilePath = await realpath(fullPath);
+      } catch {
+        throw rejected(`Refusing to import special file ${relativePath}.`);
+      }
+      assertOutsideArsenalLibrary(realFilePath, arsenalHome);
+      assertInsideResolvedSkillRoot(resolvedRoot, realFilePath, relativePath);
+      const info = await lstat(fullPath);
+      if (info.isSymbolicLink() || !info.isFile()) {
+        throw rejected(`Refusing to import special file ${relativePath}.`);
+      }
+      const bytes = await readRegularFile(fullPath);
+      totalBytes += bytes.length;
+      if (totalBytes > skillLimits.maxTotalBytes) {
+        throw rejected(`Skill exceeds the ${skillLimits.maxTotalBytes} byte limit.`);
+      }
+      files.push({
+        relativePath,
+        bytes,
+        executable: (info.mode & 0o111) !== 0,
+      });
+      if (files.length > skillLimits.maxFiles) {
+        throw rejected(`Skill exceeds the ${skillLimits.maxFiles} file limit.`);
+      }
+    }
+  }
+
+  await walk(walkRoot, "", 0);
   if (!files.some((file) => file.relativePath === "SKILL.md")) {
     throw rejected("Skill is missing SKILL.md.");
   }
