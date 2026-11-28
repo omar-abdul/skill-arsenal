@@ -90,7 +90,11 @@ describe("discover and install from local trees", () => {
         runtime,
       ),
     ).toBe(ExitCode.success);
-    const installed = JSON.parse(io.out) as { ok: boolean; warnings: string[]; data: { id: string } };
+    const installed = JSON.parse(io.out) as {
+      ok: boolean;
+      warnings: string[];
+      data: { id: string };
+    };
     expect(installed.ok).toBe(true);
     expect(installed.data.id).toBe("good-skill");
     const warningText = installed.warnings.join(" ");

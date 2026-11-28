@@ -12,8 +12,8 @@ describe("classifyDrift", () => {
     expect(classifyDrift({ onDiskHash: null, lockHash: "sha256:aa", globalHash: null })).toBe(
       "missing",
     );
-    expect(classifyDrift({ onDiskHash: "sha256:aa", lockHash: null, globalHash: "sha256:aa" })).toBe(
-      "unmanaged",
-    );
+    expect(
+      classifyDrift({ onDiskHash: "sha256:aa", lockHash: null, globalHash: "sha256:aa" }),
+    ).toBe("unmanaged");
   });
 });

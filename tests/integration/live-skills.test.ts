@@ -91,12 +91,7 @@ async function exerciseLiveSkill(
   project: string,
   installArgv: string[] = ["node", "arsenal", "install", skillId, "--json"],
 ): Promise<void> {
-  await assertCommand(
-    await run(installArgv, runtime),
-    ExitCode.success,
-    io,
-    `install ${skillId}`,
-  );
+  await assertCommand(await run(installArgv, runtime), ExitCode.success, io, `install ${skillId}`);
   const installed = JSON.parse(io.out) as { ok: boolean; data: { id: string; status: string } };
   expect(installed.ok).toBe(true);
   expect(installed.data.id).toBe(skillId);
@@ -224,23 +219,15 @@ describe.skipIf(!liveTestsEnabled)("live skills from skills.sh and GitHub", () =
       );
       io.out = "";
 
-      await exerciseLiveSkill(
+      await exerciseLiveSkill("find-skills", repoUrl, runtime, io, home, project, [
+        "node",
+        "arsenal",
+        "install",
+        "vercel-labs/skills",
+        "--skill",
         "find-skills",
-        repoUrl,
-        runtime,
-        io,
-        home,
-        project,
-        [
-          "node",
-          "arsenal",
-          "install",
-          "vercel-labs/skills",
-          "--skill",
-          "find-skills",
-          "--json",
-        ],
-      );
+        "--json",
+      ]);
     },
     LIVE_TIMEOUT_MS,
   );

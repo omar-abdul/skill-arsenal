@@ -14,7 +14,10 @@ async function tempDir(): Promise<string> {
   return directory;
 }
 
-function capture(home: string, cwd: string): { runtime: Runtime; io: { out: string; err: string } } {
+function capture(
+  home: string,
+  cwd: string,
+): { runtime: Runtime; io: { out: string; err: string } } {
   const io = { out: "", err: "" };
   const runtime: Runtime = {
     cwd,
@@ -108,9 +111,9 @@ describe("project drift", () => {
     expect(await run(["node", "arsenal", "remove", "sveltekit", "--json"], runtime)).toBe(
       ExitCode.conflict,
     );
-    expect(await run(["node", "arsenal", "remove", "sveltekit", "--replace", "--json"], runtime)).toBe(
-      ExitCode.success,
-    );
+    expect(
+      await run(["node", "arsenal", "remove", "sveltekit", "--replace", "--json"], runtime),
+    ).toBe(ExitCode.success);
     await expect(access(projectSkill)).rejects.toThrow();
 
     expect(await run(["node", "arsenal", "uninstall", "sveltekit", "--json"], runtime)).toBe(

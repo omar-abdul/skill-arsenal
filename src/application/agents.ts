@@ -1,11 +1,6 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
-import {
-  dedupeAgents,
-  projectSkillRoots,
-  requireAgent,
-  type AgentId,
-} from "../agents/adapters.js";
+import { dedupeAgents, projectSkillRoots, requireAgent, type AgentId } from "../agents/adapters.js";
 import { detectAgentFromEnvironment, detectAgentFromProject } from "../agents/detect.js";
 import { ArsenalError } from "../domain/errors.js";
 import { readConfig } from "../library/store.js";
