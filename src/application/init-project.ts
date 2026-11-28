@@ -11,6 +11,7 @@ import { hashSkillFiles } from "../storage/hash.js";
 import { withLock } from "../storage/lock.js";
 import { publishSkillDirectory } from "../storage/publish.js";
 import { hashSkillTree, readSkillTree } from "../storage/skill-tree.js";
+import { syncProjectAgentsMd, type AgentsMdStatus } from "./agents-md.js";
 import { skillFinderMarkdown, type FinderRunner } from "../templates/skill-finder.js";
 
 function projectMutationLock(projectDir: string): string {
@@ -38,13 +39,18 @@ export type InitResult = {
   contentHash: string;
 };
 
+export type InitProjectOutput = {
+  results: InitResult[];
+  agentsMd: AgentsMdStatus;
+};
+
 export async function initProject(input: {
   projectDir: string;
   agentIds: readonly string[];
   replace: boolean;
   runner: FinderRunner;
   version: string;
-}): Promise<InitResult[]> {
+}): Promise<InitProjectOutput> {
   const agents = input.agentIds.map((agentId) => requireAgent(agentId));
   const finderFiles = [
     {
@@ -94,6 +100,12 @@ export async function initProject(input: {
       plans.push({ agent: agent.id, path: relativePath, destination, status });
     }
 
+    const agentsMd = await syncProjectAgentsMd({
+      projectDir: input.projectDir,
+      version: input.version,
+      replace: input.replace,
+    });
+
     const results: InitResult[] = [];
     for (const plan of plans) {
       if (plan.status !== "unchanged") {
@@ -115,6 +127,6 @@ export async function initProject(input: {
     };
     next.skills["skill-finder"] = record;
     await writeProjectLock(input.projectDir, next);
-    return results;
+    return { results, agentsMd };
   });
 }

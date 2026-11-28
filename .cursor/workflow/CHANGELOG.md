@@ -2,6 +2,20 @@
 
 > Fixer appends one entry per correction pass. Do not use this as the product changelog.
 
+## 2026-11-28 — Shelf adoption — correct pass
+
+### Fixed
+
+- **R1** — Invalid non-empty `commit` in skills-lock now maps to local provenance (`src/library/skills-lock.ts`)
+- **R2** — `init` syncs `AGENTS.md` before Skill Finder publish and `arsenal.lock.json` write (`src/application/init-project.ts`)
+- **R3** — Regression tests for symlink `AGENTS.md`, `skillPath` with `..`, and invalid commit (`tests/integration/shelf-adoption.test.ts`)
+
+### Notes
+
+- Tasks touched: T2, T3 (review alignment)
+- Tests / checks run: `pnpm test` (exit 0), `pnpm check` (exit 0)
+- Deferred: R4, R5 (Low; out of scope for this pass)
+
 ## 2026-11-26 — Live skill tests and review — correct pass
 
 ### Fixed
