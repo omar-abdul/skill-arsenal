@@ -12,6 +12,12 @@ const exec = promisify(execFile);
 const repository = process.cwd();
 const pnpm = process.env.npm_execpath;
 if (!pnpm) throw new Error("Run this smoke test via `pnpm exec node tests/e2e/packed-smoke.mjs`.");
+// npm's Windows .cmd shim routes Unicode arguments through cmd.exe. Invoke the
+// underlying npx CLI with Node so this portability test reaches npx unchanged.
+const npxExecutable =
+  process.platform === "win32"
+    ? path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js")
+    : "npx";
 
 async function command(executable, args, options = {}) {
   try {
@@ -97,7 +103,7 @@ try {
   const npxEnv = { ...env, npm_config_cache: path.join(workspace, "npm cache") };
   async function npxArsenal(args) {
     const { stdout } = await runExecutable(
-      process.platform === "win32" ? "npx.cmd" : "npx",
+      npxExecutable,
       ["--yes", "--package", archive, "--", "arsenal", ...args],
       { cwd: project, env: npxEnv },
     );
