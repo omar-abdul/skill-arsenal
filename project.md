@@ -660,8 +660,10 @@ and outdated targets. Never silently delete unmanaged skills.
 
 Only `~/.arsenal/library/` is a Git working tree. Use native Git and the user's
 SSH agent or credential helper. Do not store tokens in URLs, config or logs.
-`push` shows the staged library diff, commits only approved library paths, then
-pushes normally. `pull` checks for local changes and uses fast-forward-only
+`push` defaults to a no-commit, no-upload diff preview. Explicit
+`--approve-redistribution` authorizes committing the validated, allowlisted library
+paths and pushing normally, after the developer has reviewed sharing rights.
+`pull` checks for local changes and uses fast-forward-only
 integration by default. Divergence returns a conflict with instructions for
 manual merge; never force-push or hard-reset. A new machine clones into an empty
 library directory; an existing nonempty directory requires explicit migration or

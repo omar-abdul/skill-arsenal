@@ -8,6 +8,7 @@ import { getSkills } from "../application/get-skills.js";
 import { initProject } from "../application/init-project.js";
 import { removeProjectSkill } from "../application/remove-project.js";
 import { projectStatus } from "../application/status.js";
+import { pushLibrary } from "../application/push-library.js";
 import { setupLibrary } from "../application/setup-library.js";
 import { uninstallGlobalSkill } from "../application/uninstall-global.js";
 import { updateProjectSkills } from "../application/update-project.js";
@@ -80,6 +81,33 @@ export function registerCommands(program: Command, runtime: Runtime): void {
             remoteConfigured: result.remoteConfigured,
             remoteReplaced: result.remoteReplaced,
           },
+        };
+      });
+    });
+
+  program
+    .command("push")
+    .description("Preview or publish the personal library to a Git remote")
+    .argument("[remote]", "Configured remote (default: origin)")
+    .option(
+      "--approve-redistribution",
+      "Commit and push after reviewing the library diff and sharing rights",
+    )
+    .action(async (remote: string | undefined, options: { approveRedistribution?: boolean }) => {
+      const { json } = globals();
+      await executeCommand(runtime, json, async () => {
+        const result = await pushLibrary({
+          home: resolveArsenalHome(runtime.env, runtime.cwd),
+          ...(remote === undefined ? {} : { remote }),
+          approve: options.approveRedistribution === true,
+        });
+        return {
+          human:
+            result.status === "preview"
+              ? `${result.diff}Preview only. Review content and redistribution rights, then pass --approve-redistribution to publish.\n`
+              : `${result.diff}Pushed ${result.revision} to ${result.remote}.\n`,
+          warnings: [],
+          data: result,
         };
       });
     });
