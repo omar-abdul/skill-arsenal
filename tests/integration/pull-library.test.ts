@@ -27,7 +27,10 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await exec("git", args, { cwd });
+  // Fixtures must use the same byte-preserving Git policy as Arsenal. Otherwise
+  // a Windows runner's global core.autocrlf setting can make a stashed library
+  // look dirty to Arsenal's explicitly byte-preserving Git commands.
+  const { stdout } = await exec("git", ["-c", "core.autocrlf=false", ...args], { cwd });
   return stdout.toString().trim();
 }
 function capture(home: string): { runtime: Runtime; io: { out: string; err: string } } {
