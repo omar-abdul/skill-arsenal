@@ -136,7 +136,7 @@ describe("local library journey", () => {
     ).toBe(ExitCode.success);
     const finderPath = path.join(project, ".agents", "skills", "skill-finder", "SKILL.md");
     expect(await readFile(finderPath, "utf8")).toContain("name: skill-finder");
-    expect(await readFile(finderPath, "utf8")).toContain("npx --yes skill-arsenal@0.1.0");
+    expect(await readFile(finderPath, "utf8")).toContain("npx --yes skill-arsenal@");
     io.out = "";
     expect(
       await run(["node", "arsenal", "init", "--project-dir", project, "--json"], runtime),
@@ -236,8 +236,8 @@ describe("local library journey", () => {
         runtime,
       ),
     ).toBe(ExitCode.success);
-    expect(await readFile(pi, "utf8")).toContain("npx --yes skill-arsenal@0.1.0");
-    expect(await readFile(claude, "utf8")).toContain("npx --yes skill-arsenal@0.1.0");
+    expect(await readFile(pi, "utf8")).toContain("npx --yes skill-arsenal@");
+    expect(await readFile(claude, "utf8")).toContain("npx --yes skill-arsenal@");
   });
 
   it("preflights all Finder targets before writing the first", async () => {

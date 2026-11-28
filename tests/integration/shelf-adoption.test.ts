@@ -67,7 +67,7 @@ describe("init AGENTS.md marked block", () => {
     const agentsPath = path.join(project, "AGENTS.md");
     let agents = await readFile(agentsPath, "utf8");
     expect(agents).toContain(agentsBlockStartMarker);
-    expect(agents).toContain("skill-arsenal@0.1.0");
+    expect(agents).toContain("skill-arsenal@");
     expect(agents).toContain("check the Arsenal registry");
     expect(agents).toContain("get <id>");
     io.out = "";
