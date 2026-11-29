@@ -183,6 +183,10 @@ pnpm dev -- --help
 
 `pnpm build` writes `dist/cli.js`. To test the **packed** CLI rather than the checkout, run `pnpm build` followed by `pnpm exec node tests/e2e/packed-smoke.mjs`. The smoke test installs a local archive in an isolated pnpm consumer, invokes it through npx from an isolated npm cache, copies a local skill into a Git project, and checks its collaborator clone. CI runs these checks on native Linux, macOS, and Windows; it does not exercise WSL or verify agent behavior. Product design notes are in [project.md](project.md).
 
+## Release (maintainers)
+
+From a clean `main` checkout with an `origin` remote, run `pnpm release -- patch` (or `minor` / `major`). The script checks that `origin/main` is not ahead, runs `pnpm check` and `pnpm build`, bumps `package.json` via `pnpm version`, commits the version, creates an annotated `v<version>` tag, then atomically pushes **both** `main` and the tag to `origin`. It refuses dirty trees, diverged branches, and existing tags. The push triggers the CI npm publish workflow after CI verifies the new commit; it does not publish from your machine. Make sure you intend to publish before running it. If a step fails after the version bump, inspect the local commit, tag, and working tree before retrying; the script does not roll back or force-push.
+
 ## License
 
 [MIT](LICENSE) © 2026 Omar Mohammed.

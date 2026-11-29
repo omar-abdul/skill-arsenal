@@ -22,6 +22,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/mark-cli-executable.mjs",
+    "release": "node scripts/release.mjs",
     "dev": "tsx src/cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
