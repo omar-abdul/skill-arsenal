@@ -34,6 +34,14 @@ A folder that already contains `SKILL.md` is copied from disk. The path may be a
 npx --yes skill-arsenal install ./path/to/skill
 ```
 
+To copy **all project skills** into the personal library, run this from the project (or pass `--project-dir`):
+
+```sh
+npx --yes skill-arsenal install --all
+```
+
+This scans `.agents/skills` and `.claude/skills`, not the rest of the repository. It accepts direct skill-directory symlinks, validates all discovered skills before copying, and rejects duplicate IDs. Existing global skills with different content are left alone unless you explicitly pass `--replace`. Repeating the command is safe; unchanged skills are reported as such. This does not modify project copies or push the library to Git. Use `--json --non-interactive` for automation; `--all` cannot be combined with a source, `--skill`, or `--ref`.
+
 A Git repository can be a URL or a `host/owner/repo` shorthand. Pass `--skill` when the repository contains more than one skill, and `--ref` for a branch or tag:
 
 ```sh
@@ -102,6 +110,7 @@ npx --yes skill-arsenal uninstall sveltekit
 | `arsenal push [remote] [--approve-redistribution]`              | Preview or publish the personal library (default: origin) |
 | `arsenal pull [remote]`                                         | Restore or fast-forward from a remote (default: origin)   |
 | `arsenal install <source>`                                      | Add a skill to the global library                         |
+| `arsenal install --all`                                         | Import all project skills into the global library         |
 | `arsenal list`                                                  | List library skills and their descriptions                |
 | `arsenal list --project`                                        | List skills in the current project                        |
 | `arsenal search <query>`                                        | Search the library by name, tag, and description          |

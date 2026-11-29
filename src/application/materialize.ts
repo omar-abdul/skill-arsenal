@@ -1,11 +1,12 @@
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { conflict, isNodeError } from "../domain/errors.js";
+import { conflict, isNodeError, rejected } from "../domain/errors.js";
 import type { LibraryLock, LibrarySkillRecord } from "../domain/schemas.js";
 import type { SkillDocument } from "../library/frontmatter.js";
 import { ensureLibrary, readLibraryLock } from "../library/store.js";
 import { writeLibraryCatalog } from "../library/catalog.js";
 import { scanSkillDirectory } from "../library/scan.js";
+import { hashSkillTree, readSkillTree } from "../storage/skill-tree.js";
 import { assertInsideRoot } from "../security/paths.js";
 import { withLock } from "../storage/lock.js";
 import { publishSkillDirectory } from "../storage/publish.js";
@@ -28,7 +29,10 @@ function recordsMatch(current: LibrarySkillRecord | undefined, next: LibrarySkil
 
 async function pathExists(target: string): Promise<boolean> {
   try {
-    await lstat(target);
+    const info = await lstat(target);
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      throw rejected(`Global skill destination is not a regular directory: ${target}`);
+    }
     return true;
   } catch (error: unknown) {
     if (isNodeError(error, "ENOENT")) {
@@ -57,12 +61,21 @@ export async function materializeSkill(input: {
     const current = lock.skills[input.document.id];
     const warnings: string[] = [];
     const destinationReady = await pathExists(destination);
-    if (current !== undefined && current.contentHash !== input.contentHash && !input.replace) {
+    const existingHash = destinationReady ? hashSkillTree(await readSkillTree(destination)) : null;
+    if (
+      !input.replace &&
+      ((current !== undefined && current.contentHash !== input.contentHash) ||
+        (destinationReady && (current === undefined || existingHash !== input.contentHash)))
+    ) {
       throw conflict(
-        `Global skill ${input.document.id} already exists with different content. Pass --replace to overwrite it.`,
+        `Global skill ${input.document.id} already exists with different content or unmanaged files. Pass --replace to overwrite it.`,
       );
     }
-    if (destinationReady && recordsMatch(current, input.record)) {
+    if (
+      destinationReady &&
+      existingHash === input.contentHash &&
+      recordsMatch(current, input.record)
+    ) {
       await writeLibraryCatalog(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
       return {
         id: input.document.id,
@@ -73,7 +86,7 @@ export async function materializeSkill(input: {
       };
     }
 
-    if (!destinationReady || current === undefined || current.contentHash !== input.contentHash) {
+    if (!destinationReady || existingHash !== input.contentHash) {
       await publishSkillDirectory(layout.tmpRoot, destination, input.files);
     }
 
@@ -84,7 +97,9 @@ export async function materializeSkill(input: {
     await writeJsonAtomic(layout.lockfilePath, next);
     await writeLibraryCatalog(layout, (await scanSkillDirectory(layout.skillsRoot)).skills);
     const status: InstallStatus =
-      current !== undefined && current.contentHash === input.contentHash
+      current !== undefined &&
+      current.contentHash === input.contentHash &&
+      existingHash === input.contentHash
         ? "unchanged"
         : "installed";
     if (status === "unchanged") {

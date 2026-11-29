@@ -15,6 +15,7 @@ import { uninstallGlobalSkill } from "../application/uninstall-global.js";
 import { updateProjectSkills } from "../application/update-project.js";
 import { installGitSkill } from "../application/install-git.js";
 import { installLocalSkill } from "../application/install-local.js";
+import { installProjectSkills } from "../application/install-project-skills.js";
 import { gitCloneUrl } from "../git/source.js";
 import { listGlobalSkills, listInstalledProjectSkills } from "../application/list-skills.js";
 import { searchGlobalSkills } from "../application/search-skills.js";
@@ -135,17 +136,47 @@ export function registerCommands(program: Command, runtime: Runtime): void {
   program
     .command("install")
     .description("Copy a local skill or clone a Git skill into the global library")
-    .argument("<source>", "Local directory, Git URL, or host/owner/repo shorthand")
+    .argument("[source]", "Local directory, Git URL, or host/owner/repo shorthand")
+    .option("--all", "Import all skills from the current project's agent skill directories")
     .option("--skill <id>", "Skill id when the source contains more than one skill")
     .option("--ref <ref>", "Git branch or tag to clone")
     .option("--replace", "Overwrite a different global copy of the same skill")
     .action(
-      async (source: string, options: { skill?: string; ref?: string; replace?: boolean }) => {
-        const { json } = globals();
+      async (
+        source: string | undefined,
+        options: { all?: boolean; skill?: string; ref?: string; replace?: boolean },
+      ) => {
+        const { json, projectDir } = globals();
         await executeCommand(runtime, json, async () => {
           const home = resolveArsenalHome(runtime.env, runtime.cwd);
           const skillId = options.skill;
           const replace = options.replace === true;
+          if (options.all === true) {
+            if (source !== undefined || skillId !== undefined || options.ref !== undefined) {
+              throw invalidArguments("Use install --all without a source, --skill, or --ref.");
+            }
+            const project = await resolveProjectDir(runtime.cwd, projectDir);
+            const installed = await installProjectSkills({ home, projectDir: project, replace });
+            return {
+              human: textBlock(
+                installed.results.map(
+                  (result) => `${result.status} ${result.id} ${result.contentHash}`,
+                ),
+              ),
+              warnings: installed.warnings,
+              data: {
+                results: installed.results.map(({ id, status, contentHash, source }) => ({
+                  id,
+                  status,
+                  contentHash,
+                  source,
+                })),
+              },
+            };
+          }
+          if (source === undefined) {
+            throw invalidArguments("Pass a source, or use install --all to import project skills.");
+          }
           const localPath = path.resolve(runtime.cwd, source);
           const named = isBareSkillName(source)
             ? await resolveBareSkillName(source, {

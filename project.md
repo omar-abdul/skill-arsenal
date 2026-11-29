@@ -143,6 +143,7 @@ functionality.
 | `arsenal init`                            | Install Skill Finder in current project for selected agents  |
 | `arsenal install <source>`                | Acquire into global library only                             |
 | `arsenal install <source> --skill <name>` | Select a specific skill from a multi-skill source            |
+| `arsenal install --all`                   | Import all current project skills into global library        |
 | `arsenal get [names...]`                  | Copy global skills into project; interactive when omitted    |
 | `arsenal list`                            | List global inventory                                        |
 | `arsenal list --project`                  | List project skills and managed status                       |
@@ -630,6 +631,8 @@ and dependencies where known.
 Git repository URLs are the initial remote format. Arbitrary web pages, archives
 and raw file URLs should be rejected until explicitly supported with safe
 parsers. Never execute source-provided scripts during acquisition.
+
+`install --all` is an explicit reverse convenience operation: scan the resolved project's supported agent skill directories (`.agents/skills` and `.claude/skills`), preflight skill contents, reject duplicate IDs and conflicts, then import self-contained copies into the global library. It does not automatically sync or change the project. `--replace` is required for different existing global content; `--project-dir` may select another project. Do not scan unrelated project files or silently choose between duplicated IDs. `install <source>` remains a single-skill operation.
 
 ### Global to project (`get`)
 
