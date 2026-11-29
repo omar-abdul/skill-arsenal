@@ -20,6 +20,48 @@ Setup does not fetch, clone, commit, or push anything. To review what would be p
 
 On another machine, run `arsenal setup --repo <git-url>` followed by `arsenal pull` (or `arsenal pull backup` for a named remote). Pull restores an empty setup library or fast-forwards a clean committed one on its current branch. It validates a staged copy before replacement, preserves other local Git refs and machine-local configuration, and never changes project copies. A nonempty unpublished library, local edits, divergence, invalid remote files, or an interrupted transaction fails with an actionable conflict. Recoverable backups are kept outside the library; review any reported quarantine before deleting it. Very large repositories are rejected rather than checked out.
 
+## Example workflow: build a reusable skill shelf
+
+If you use the same 10–20 (or more) skills across projects, keep them once in Arsenal's personal library. Pick only the ones each project needs instead of copying directories or reinstalling the whole collection every time. There are two ways to stock that shelf:
+
+1. **Already using [Vercel Skills](https://skills.sh)?** Keep using it to discover and add skills to a project. From a project where you've already added skills under `.agents/skills` or `.claude/skills`, import those project copies into Arsenal in one go:
+
+   ```sh
+   npx --yes skill-arsenal install --all
+   npx --yes skill-arsenal list
+   ```
+
+   Arsenal copies the skills into your personal library; it does not remove or change Vercel's project copies. `--all` scans those two project skill directories only. If the same skill ID appears in both, import one copy explicitly instead; if a global copy differs, review it before using `--replace`.
+
+2. **Browsing skills.sh for new skills?** Install a skill directly into Arsenal by its catalog ID, without first adding it to a project:
+
+   ```sh
+   npx --yes skill-arsenal install find-skills
+   # Repeat for other skill IDs you choose on skills.sh.
+   npx --yes skill-arsenal list
+   ```
+
+   A bare ID uses an exact skills.sh match and clones the most-installed GitHub source when multiple entries match. Check the reported source; for a specific repository, use its Git URL and `--skill <id>` instead. Catalog lookup needs a network connection, but skills already in your library can be used offline.
+
+**In the next project**, copy only what is relevant, or install Skill Finder so your agent can consult the library as it works:
+
+```sh
+npx --yes skill-arsenal get find-skills
+npx --yes skill-arsenal init
+```
+
+`get` makes a self-contained project copy; `init` adds Finder for later tasks, not all 20 skills. Review and commit any project skills you want teammates to share. Global library changes never silently update those project copies.
+
+**GitHub backup is optional.** The library works locally without an account or remote. To carry it to another machine, create a personal Git repository you control, then configure and explicitly publish it after reviewing what you have the right to redistribute:
+
+```sh
+npx --yes skill-arsenal setup --repo git@github.com:you/my-skills.git
+npx --yes skill-arsenal push                         # Preview only
+npx --yes skill-arsenal push --approve-redistribution # Commit and upload after review
+```
+
+On the other machine, run `setup --repo <same-git-url>` and `pull`. Neither publishing nor pulling changes your application projects.
+
 ## Add a skill to your library
 
 A bare name is fetched from the [skills.sh](https://skills.sh) catalog and cloned from the most-installed GitHub match:
