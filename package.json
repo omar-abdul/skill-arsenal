@@ -1,6 +1,6 @@
 {
   "name": "skill-arsenal",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Local-first skill manager for AI coding agents",
   "repository": {
     "type": "git",
