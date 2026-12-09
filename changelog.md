@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Push previews large libraries
+
+`push` failed with `stdout maxBuffer length exceeded` (reported as a network error, exit 5) when the staged diff exceeded 1 MiB, as on the first push of a library with many skills. The preview now shows a per-file summary; `--diff` shows the full patch. Push reads Git output with a 64 MiB cap, and Git output overflow anywhere is reported as a validation rejection (exit 6) instead of a network failure.
+
 ## 2026-11-28 — Shelf adoption
 
 `init` creates or appends a marked block in the project's `AGENTS.md` and leaves the rest of the file alone. `install` follows a symlinked skill directory, copies the file bytes, and records Git provenance when a matching `skills-lock.json` or `.skill-lock.json` entry is usable. An invalid commit, a path that escapes, or a missing lock stays a local copy. The README leads with `npx --yes skill-arsenal`.

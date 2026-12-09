@@ -13,6 +13,8 @@ import { assertRemoteName } from "./setup-library.js";
 
 const timeoutMs = 30_000;
 const pushTimeoutMs = 300_000;
+// File lists and diffs cover the whole library, which can exceed Git's default 1 MiB output cap.
+const maxOutputBytes = 64 * 1024 * 1024;
 const publishedPaths = [
   ".gitignore",
   "library.lock.json",
@@ -33,6 +35,8 @@ export async function pushLibrary(input: {
   home: string;
   remote?: string;
   approve: boolean;
+  /** Include the full patch instead of the default per-file summary. */
+  fullDiff?: boolean;
 }): Promise<PushResult> {
   const remote = assertRemoteName(input.remote ?? "origin");
   const layout = libraryLayout(input.home);
@@ -63,7 +67,7 @@ export async function pushLibrary(input: {
             layout.libraryRoot,
             ...args,
           ],
-          { timeoutMs: timeout },
+          { timeoutMs: timeout, maxOutputBytes },
         );
       const gitDir = await lstat(path.join(layout.libraryRoot, ".git")).catch(() => undefined);
       if (gitDir === undefined || !gitDir.isDirectory() || gitDir.isSymbolicLink()) {
@@ -160,7 +164,15 @@ export async function pushLibrary(input: {
         diff =
           changes.length === 0
             ? ""
-            : await git(["diff", "--cached", "--no-ext-diff", "--", ...publishedPaths]);
+            : await git([
+                "diff",
+                "--cached",
+                "--no-ext-diff",
+                "--no-color",
+                ...(input.fullDiff === true ? [] : ["--stat=200"]),
+                "--",
+                ...publishedPaths,
+              ]);
       } catch (error: unknown) {
         await unstage(git, hasHead);
         throw error;

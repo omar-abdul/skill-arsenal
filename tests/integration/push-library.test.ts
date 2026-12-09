@@ -83,7 +83,15 @@ describe("personal library push", () => {
     };
     expect(preview.data).toMatchObject({ status: "preview" });
     expect(preview.data.changes).toContain("skills/demo/SKILL.md");
-    expect(preview.data.diff).toContain("Demo guidance");
+    expect(preview.data.diff).toContain("skills/demo/SKILL.md");
+    expect(preview.data.diff).not.toContain("Demo guidance");
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--diff", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    const full = JSON.parse(io.out) as { data: { status: string; diff: string } };
+    expect(full.data).toMatchObject({ status: "preview" });
+    expect(full.data.diff).toContain("Demo guidance");
     expect(await git(path.join(home, "library"), "diff", "--cached", "--name-only")).toBe("");
     expect(await git(path.join(home, "library"), "ls-files")).toBe("");
     await expect(git(remote.directory, "rev-parse", "refs/heads/main")).rejects.toThrow();
@@ -114,6 +122,45 @@ describe("personal library push", () => {
       await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
     ).toBe(ExitCode.success);
     expect(JSON.parse(io.out)).toMatchObject({ ok: true, data: { changes: [], revision } });
+  });
+
+  it("previews and publishes a library larger than Git's default 1 MiB output cap", async () => {
+    const home = path.join(await tempDir(), "home");
+    const remote = await bareRemote();
+    const { runtime, io } = capture(home);
+    const source = await createSkill(await tempDir());
+    // Several text references whose combined patch exceeds 1 MiB, as in a first push.
+    for (let index = 0; index < 4; index += 1) {
+      await writeFile(
+        path.join(source, "references", `large-${index}.md`),
+        `${"guidance line for a large skill reference\n".repeat(9000)}`,
+      );
+    }
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    await configureIdentity(home);
+    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--json"], runtime)).toBe(ExitCode.success);
+    const preview = JSON.parse(io.out) as { data: { changes: string[]; diff: string } };
+    expect(preview.data.changes).toContain("skills/demo/references/large-3.md");
+    expect(preview.data.diff).toContain("large-3.md");
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--diff", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect((JSON.parse(io.out) as { data: { diff: string } }).data.diff.length).toBeGreaterThan(
+      1024 * 1024,
+    );
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({ ok: true, data: { status: "pushed" } });
+    expect(await git(remote.directory, "rev-parse", "refs/heads/main")).toMatch(/^[a-f0-9]{40}$/);
   });
 
   it("selects a named remote explicitly and never pushes it to origin", async () => {

@@ -95,24 +95,31 @@ export function registerCommands(program: Command, runtime: Runtime): void {
       "--approve-redistribution",
       "Commit and push after reviewing the library diff and sharing rights",
     )
-    .action(async (remote: string | undefined, options: { approveRedistribution?: boolean }) => {
-      const { json } = globals();
-      await executeCommand(runtime, json, async () => {
-        const result = await pushLibrary({
-          home: resolveArsenalHome(runtime.env, runtime.cwd),
-          ...(remote === undefined ? {} : { remote }),
-          approve: options.approveRedistribution === true,
+    .option("--diff", "Show the full patch instead of a per-file summary")
+    .action(
+      async (
+        remote: string | undefined,
+        options: { approveRedistribution?: boolean; diff?: boolean },
+      ) => {
+        const { json } = globals();
+        await executeCommand(runtime, json, async () => {
+          const result = await pushLibrary({
+            home: resolveArsenalHome(runtime.env, runtime.cwd),
+            ...(remote === undefined ? {} : { remote }),
+            approve: options.approveRedistribution === true,
+            fullDiff: options.diff === true,
+          });
+          return {
+            human:
+              result.status === "preview"
+                ? `${result.diff}Preview only. Run with --diff to see the full patch. Review content and redistribution rights, then pass --approve-redistribution to publish.\n`
+                : `${result.diff}Pushed ${result.revision} to ${result.remote}.\n`,
+            warnings: [],
+            data: result,
+          };
         });
-        return {
-          human:
-            result.status === "preview"
-              ? `${result.diff}Preview only. Review content and redistribution rights, then pass --approve-redistribution to publish.\n`
-              : `${result.diff}Pushed ${result.revision} to ${result.remote}.\n`,
-          warnings: [],
-          data: result,
-        };
-      });
-    });
+      },
+    );
 
   program
     .command("pull")

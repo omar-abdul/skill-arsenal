@@ -6,10 +6,24 @@ function redact(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+:[^@\s/]+@/gi, "$1***@");
 }
 
+const mebibyte = 1024 * 1024;
+const defaultGitOutputBytes = mebibyte;
+
+function formatMiB(bytes: number): string {
+  return `${Math.round((bytes / mebibyte) * 10) / 10} MiB`;
+}
+
 export function runGit(
   args: readonly string[],
-  options: { cwd?: string; timeoutMs: number; monitor?: { directory: string; maxBytes: number } },
+  options: {
+    cwd?: string;
+    timeoutMs: number;
+    /** Callers that read whole-library output (diffs, file lists) raise this cap. */
+    maxOutputBytes?: number;
+    monitor?: { directory: string; maxBytes: number };
+  },
 ): Promise<string> {
+  const maxOutputBytes = options.maxOutputBytes ?? defaultGitOutputBytes;
   return new Promise((resolve, reject) => {
     let limitError: Error | undefined;
     let finished = false;
@@ -21,7 +35,7 @@ export function runGit(
         cwd: options.cwd,
         timeout: options.timeoutMs,
         windowsHide: true,
-        maxBuffer: 1024 * 1024,
+        maxBuffer: maxOutputBytes,
         env: {
           ...process.env,
           GIT_TERMINAL_PROMPT: "0",
@@ -36,6 +50,11 @@ export function runGit(
           return;
         }
         if (error) {
+          // Node kills Git when output overflows; that is a size limit, not a network failure.
+          if (isNodeError(error, "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")) {
+            reject(rejected(`Git output exceeded the ${formatMiB(maxOutputBytes)} limit.`));
+            return;
+          }
           if (isNodeError(error, "ENOENT")) {
             reject(rejected("Git is not available on PATH."));
             return;
