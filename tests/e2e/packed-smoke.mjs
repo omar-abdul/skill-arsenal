@@ -118,7 +118,7 @@ try {
     path.join(project, ".agents", "skills", "skill-finder", "SKILL.md"),
     "utf8",
   );
-  assert.ok(finder.includes(`npx --yes skill-arsenal@${manifest.version}`));
+  assert.ok(finder.includes("npx --yes skill-arsenal@latest "));
   const skillPath = path.join(".agents", "skills", "portable-skill");
   assert.match(await readFile(path.join(project, skillPath, "SKILL.md"), "utf8"), /Packed archive/);
   assert.match(

@@ -11,11 +11,10 @@ export type AgentsMdStatus = "installed" | "unchanged";
 
 export async function syncProjectAgentsMd(input: {
   projectDir: string;
-  version: string;
   replace: boolean;
 }): Promise<AgentsMdStatus> {
   const agentsPath = path.join(input.projectDir, "AGENTS.md");
-  const expected = agentsBlockText(input.version);
+  const expected = agentsBlockText();
 
   let info;
   try {

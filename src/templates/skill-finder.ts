@@ -1,16 +1,16 @@
-import { invalidArguments } from "../domain/errors.js";
-
 export type FinderRunner = "npx" | "local";
 
-export function skillFinderMarkdown(runner: FinderRunner, version: string): string {
-  // The version becomes part of an agent-facing command. Never render arbitrary shell syntax.
-  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)*$/.test(version)) {
-    throw invalidArguments("Package version cannot be used in a Skill Finder command.");
-  }
-  const command = runner === "npx" ? `npx --yes skill-arsenal@${version}` : "arsenal";
+/**
+ * Agents always run the newest published CLI; compatibility is the CLI's job, not the project's.
+ * The explicit @latest makes npx resolve the registry tag instead of reusing an older cached copy.
+ */
+export const npxRunnerCommand = "npx --yes skill-arsenal@latest";
+
+export function skillFinderMarkdown(runner: FinderRunner): string {
+  const command = runner === "npx" ? npxRunnerCommand : "arsenal";
   const offline =
     runner === "npx"
-      ? `If that command fails, or the package cannot be reached offline, continue with skills already in the project. Do not substitute another package version or a different executable.`
+      ? `If that command fails, or the package cannot be reached offline, continue with skills already in the project. Do not substitute a different package or executable.`
       : `If \`arsenal\` is unavailable, continue with skills already in the project. Do not install Arsenal.`;
 
   return `---

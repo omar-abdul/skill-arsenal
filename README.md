@@ -6,13 +6,13 @@ The CLI executable is `arsenal`; no global installation is required.
 
 ## Run with npx
 
-Install Node.js 22 or newer, then run the latest published release without installing it globally:
+Install Node.js 22 or newer, then run the latest published release without installing it globally. Keep `@latest`: without it, npx can keep reusing an older copy from its cache.
 
 ```sh
-npx --yes skill-arsenal --help
+npx --yes skill-arsenal@latest --help
 ```
 
-`npx` may download and execute the CLI, so use it only when you trust the package. The examples intentionally use `npx --yes skill-arsenal` so they use the current published release. You can replace that prefix with `arsenal` if you have installed the CLI separately. The personal library persists between npx invocations in your OS home directory; set `ARSENAL_HOME` to choose another location. Prose and the command table use `arsenal` as shorthand for the CLI subcommands; use the npx prefix shown in examples unless you installed the executable separately.
+`npx` may download and execute the CLI, so use it only when you trust the package. The examples intentionally use `npx --yes skill-arsenal@latest` so they use the current published release. You can replace that prefix with `arsenal` if you have installed the CLI separately. The personal library persists between npx invocations in your OS home directory; set `ARSENAL_HOME` to choose another location. Prose and the command table use `arsenal` as shorthand for the CLI subcommands; use the npx prefix shown in examples unless you installed the executable separately.
 
 To prepare a personal Git library, run `arsenal setup --repo <git-url>`. This initializes Git only inside the library directory and configures its `origin` remote. Use `arsenal setup --repo <git-url> -n backup` to add another remote, or `arsenal setup --repo <new-url> --replace-remote` to deliberately change `origin` (combine with `-n backup` to change that remote instead). Names are lowercase slugs. Repeating setup with the same URL is safe; changing a remote without `--replace-remote` reports a conflict. Do not put credentials in the URL.
 
@@ -67,13 +67,13 @@ On the other machine, run `setup --repo <same-git-url>` and `pull`. Neither publ
 A bare name is fetched from the [skills.sh](https://skills.sh) catalog and cloned from the most-installed GitHub match:
 
 ```sh
-npx --yes skill-arsenal install find-skills
+npx --yes skill-arsenal@latest install find-skills
 ```
 
 A folder that already contains `SKILL.md` is copied from disk. The path may be a symlink to a skill directory (for example a project skill installed by `npx skills`); Arsenal follows that link and copies regular file bytes into the library without storing symlinks. When a nearby `skills-lock.json` or `.skill-lock.json` lists the skill, the library lock records the Git provenance from that entry; otherwise the source stays `local`. Arsenal checks `./skills/<name>` and `./<name>` before it calls the catalog:
 
 ```sh
-npx --yes skill-arsenal install ./path/to/skill
+npx --yes skill-arsenal@latest install ./path/to/skill
 ```
 
 To copy **all project skills** into the personal library, run this from the project (or pass `--project-dir`):
@@ -87,15 +87,15 @@ This scans `.agents/skills` and `.claude/skills`, not the rest of the repository
 A Git repository can be a URL or a `host/owner/repo` shorthand. Pass `--skill` when the repository contains more than one skill, and `--ref` for a branch or tag:
 
 ```sh
-npx --yes skill-arsenal install https://github.com/example/skills.git --skill flutter
-npx --yes skill-arsenal install git@github.com:example/skills.git --ref main
+npx --yes skill-arsenal@latest install https://github.com/example/skills.git --skill flutter
+npx --yes skill-arsenal@latest install git@github.com:example/skills.git --ref main
 ```
 
 Installed skills live in `~/.arsenal/library/skills/<id>/`. `~/.arsenal/library/registry.json` is the catalog of that library. Each skill's name and description are the name and description written in its `SKILL.md`, and the catalog path is `skills/<id>` inside the same library. `arsenal list --json` prints that same description.
 
 ```sh
-npx --yes skill-arsenal list
-npx --yes skill-arsenal search sveltekit
+npx --yes skill-arsenal@latest list
+npx --yes skill-arsenal@latest search sveltekit
 ```
 
 ## Use a skill in a project
@@ -103,22 +103,22 @@ npx --yes skill-arsenal search sveltekit
 `arsenal get` copies a library skill into the current project. It does not download anything, and it does not change a project copy that already differs.
 
 ```sh
-npx --yes skill-arsenal get sveltekit
+npx --yes skill-arsenal@latest get sveltekit
 ```
 
 With no `--agent`, Arsenal uses the coding agent indicated by the environment, or by a single project marker such as `.cursor`, `.claude`, `.codex`, or `.pi`. Otherwise the skill is placed in `.agents/skills/<id>`, which Cursor, Codex, Pi, and many other agents already read. Claude Code uses `.claude/skills/<id>`. Pass `--agent` when you want a specific target:
 
 ```sh
-npx --yes skill-arsenal get sveltekit --agent claude-code
+npx --yes skill-arsenal@latest get sveltekit --agent claude-code
 ```
 
 `init` installs Skill Finder, a small project skill that tells an agent how to search your library and copy only the skills it needs. It also creates or appends a marked block in the project root `AGENTS.md` (between `<!-- skill-arsenal:start -->` and `<!-- skill-arsenal:end -->`). Existing text outside that block is left unchanged. If the block was edited, pass `init --replace` to refresh only that region.
 
 ```sh
-npx --yes skill-arsenal init
+npx --yes skill-arsenal@latest init
 ```
 
-By default, Finder and the `AGENTS.md` block use the **npx command pinned to the version used by `init`**. They tell the agent to list the personal registry, read each skill description, and pull in a listed skill when the task needs it or could use it. If that command fails, the agent continues with skills already in the project. For an existing executable only, use `init --runner local`. Switching runner or upgrading Finder requires `init --replace` and selecting all previously initialized agent targets; local edits are never overwritten without `--replace`.
+By default, Finder and the `AGENTS.md` block use **`npx --yes skill-arsenal@latest`**, so agents always run the newest published CLI; newer releases keep the commands they use working. They tell the agent to list the personal registry, read each skill description, and pull in a listed skill when the task needs it or could use it. If that command fails, the agent continues with skills already in the project. For an existing executable only, use `init --runner local`. A new release does not change the Finder text. Switching runner, or migrating a project initialized before Finder used `@latest`, requires `init --replace` and selecting all previously initialized agent targets; local edits are never overwritten without `--replace`.
 
 Commit the copied skill files with the rest of the project. Updating or removing the global library does not change those files.
 
@@ -127,21 +127,21 @@ Commit the copied skill files with the rest of the project. Updating or removing
 `arsenal status` compares the project copy with the lockfile and the global library. A skill is current, outdated, modified, missing, or unmanaged.
 
 ```sh
-npx --yes skill-arsenal status
+npx --yes skill-arsenal@latest status
 ```
 
 `arsenal update` refreshes outdated project copies from the library. A skill you edited stays as it is. Name that skill and pass `--replace` when you mean to overwrite the edits:
 
 ```sh
-npx --yes skill-arsenal update
-npx --yes skill-arsenal update sveltekit --replace
+npx --yes skill-arsenal@latest update
+npx --yes skill-arsenal@latest update sveltekit --replace
 ```
 
 `arsenal remove` deletes one managed project skill. `arsenal uninstall` deletes the global copy and leaves the project copy in place. Both keep a locally edited project skill unless you pass `--replace` to `remove`.
 
 ```sh
-npx --yes skill-arsenal remove sveltekit
-npx --yes skill-arsenal uninstall sveltekit
+npx --yes skill-arsenal@latest remove sveltekit
+npx --yes skill-arsenal@latest uninstall sveltekit
 ```
 
 ## Everyday commands

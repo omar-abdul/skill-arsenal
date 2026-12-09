@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Finder runs the latest CLI
+
+`init` now writes `npx --yes skill-arsenal@latest` into Skill Finder and the `AGENTS.md` block instead of pinning the version that ran `init`, and the README examples use `@latest` so npx does not reuse an older cached copy. New releases must stay backward compatible with the commands those files use. Projects initialized with a pinned Finder keep it until `init --replace` is run for all their agent targets.
+
 ## 2026-12-09 — Read-only push preview and skill directory provenance
 
 A `push` preview no longer rewrites `registry.json`; it reports `catalogCurrent: false` when publishing will regenerate the catalog. Installing a skill adopted from a `skills-lock.json` whose `skillPath` names `SKILL.md` now records the skill directory, as the lockfile contract specifies. Existing library lock entries are not rewritten.

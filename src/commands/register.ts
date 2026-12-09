@@ -482,16 +482,11 @@ export function registerCommands(program: Command, runtime: Runtime): void {
         if (runner !== "npx" && runner !== "local") {
           throw invalidArguments("--runner must be npx or local.");
         }
-        const version = program.version();
-        if (version === undefined) {
-          throw invalidArguments("Package version is unavailable.");
-        }
         const { results, agentsMd } = await initProject({
           projectDir: resolvedProject,
           agentIds,
           replace: options.replace === true,
           runner,
-          version,
         });
         return {
           human: textBlock([

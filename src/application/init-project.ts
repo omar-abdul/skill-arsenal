@@ -49,13 +49,12 @@ export async function initProject(input: {
   agentIds: readonly string[];
   replace: boolean;
   runner: FinderRunner;
-  version: string;
 }): Promise<InitProjectOutput> {
   const agents = input.agentIds.map((agentId) => requireAgent(agentId));
   const finderFiles = [
     {
       relativePath: "SKILL.md",
-      bytes: Buffer.from(skillFinderMarkdown(input.runner, input.version), "utf8"),
+      bytes: Buffer.from(skillFinderMarkdown(input.runner), "utf8"),
       executable: false,
     },
   ];
@@ -102,7 +101,6 @@ export async function initProject(input: {
 
     const agentsMd = await syncProjectAgentsMd({
       projectDir: input.projectDir,
-      version: input.version,
       replace: input.replace,
     });
 
