@@ -55,3 +55,6 @@ Desktop.ini
 *~
 *.sublime-workspace
 *.sublime-project
+
+# Manual end-to-end and agent checks (throwaway)
+.sandbox/
