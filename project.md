@@ -164,7 +164,7 @@ functionality.
 | `arsenal source remove <name>`            | Remove source configuration, retain installed skills         |
 | `arsenal search <query> --remote`         | Search cached remote catalogs                                |
 
-The `arsenal` executable can be run as `npx --yes skill-arsenal@latest`; a global install is optional. The explicit `@latest` makes npx resolve the newest published release rather than reuse an older cached copy. `init` defaults to a Finder using that `@latest` npx command, and `init --runner local` generates an existing-executable-only Finder. Agents therefore always run the newest CLI: each release must keep the commands, flags and JSON contracts that Finder and `AGENTS.md` rely on working, adding backward-compatible handling instead of depending on a project-pinned version. Changing the Finder runner requires `init --replace` and selecting all previously installed agent targets; it must not make the lockfile claim unchanged targets were upgraded. npx package downloads require developer approval in agent-driven workflows and may not work offline; cached npm packages are not an offline guarantee.
+The `arsenal` executable can be run as `npx --yes skill-arsenal@latest`; a global install is optional. The explicit `@latest` makes npx resolve the newest published release rather than reuse an older cached copy. `init` defaults to a Finder using that `@latest` npx command, and `init --runner local` generates an existing-executable-only Finder. Agents therefore always run the newest CLI: each release must keep the commands, flags and JSON contracts that Finder and `AGENTS.md` rely on working, adding backward-compatible handling instead of depending on a project-pinned version. From 1.0 the runner pins the major version instead; see the runner versioning policy in §8. Changing the Finder runner requires `init --replace` and selecting all previously installed agent targets; it must not make the lockfile claim unchanged targets were upgraded. npx package downloads require developer approval in agent-driven workflows and may not work offline; cached npm packages are not an offline guarantee.
 
 Personal remote setup accepts `--repo <url>` (defaults to `origin`), `-n, --name <remote>` to add another remote, and `--replace-remote` to explicitly change a remote URL. Remote names are lowercase slugs. `push [remote]` and `pull [remote]` default to `origin` when omitted. Changing a URL alone must never change which remote is selected for synchronization.
 
@@ -536,6 +536,28 @@ The selected CLI runner is recorded in the project skill; changing it requires
 an explicit `init --replace`. The npx runner uses `skill-arsenal@latest`, so a
 new CLI release needs no Finder rewrite and must stay backward compatible with
 the commands the Finder uses.
+
+### Runner versioning policy
+
+Decided 2026-12-09. Generated Finder and `AGENTS.md` commands never pin an
+exact version, and never use a bare package name: bare `npx skill-arsenal`
+may run a project-local, globally installed or stale cached copy, so the
+version an agent runs would vary by machine.
+
+- **Before 1.0:** the npx runner is `skill-arsenal@latest`. Every release must
+  keep working the commands, flags and JSON fields that previously generated
+  Finder and `AGENTS.md` text use.
+- **From 1.0:** the npx runner pins the major version range, e.g.
+  `skill-arsenal@1`. Minor and patch releases reach projects automatically and
+  must remain backward compatible with that major's generated commands.
+- **Breaking changes** to those commands require a new major version. Projects
+  move to it only through an explicit `init --replace` selecting all previously
+  installed agent targets; a release must not silently change which major an
+  existing project runs.
+- The 1.0 release switches generated text from `@latest` to `@1`. Projects
+  initialized with `@latest` keep working, since `@latest` then resolves to 1.x,
+  but should be refreshed with `init --replace` so that a later 2.0 does not
+  reach them automatically.
 
 Suggested template (agent-specific invocation details may vary):
 

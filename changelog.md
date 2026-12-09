@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Runner versioning policy
+
+`project.md` §8 records the decision: generated Finder and `AGENTS.md` commands use `@latest` before 1.0 and the major range (`@1`) from 1.0, breaking command changes require a new major, and projects change major only through `init --replace`. Documentation only; behavior is unchanged.
+
 ## 2026-12-09 — Finder runs the latest CLI
 
 `init` now writes `npx --yes skill-arsenal@latest` into Skill Finder and the `AGENTS.md` block instead of pinning the version that ran `init`, and the README examples use `@latest` so npx does not reuse an older cached copy. New releases must stay backward compatible with the commands those files use. Projects initialized with a pinned Finder keep it until `init --replace` is run for all their agent targets.
