@@ -57,6 +57,39 @@ afterEach(async () => {
 });
 
 describe("init AGENTS.md marked block", () => {
+  it("uses the local executable in AGENTS.md when init runs with --runner local", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const { runtime, io } = capture(home, project);
+    await setupHome(runtime, io);
+
+    expect(
+      await run(
+        ["node", "arsenal", "init", "--runner", "local", "--agent", "pi", "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    const agents = await readFile(path.join(project, "AGENTS.md"), "utf8");
+    expect(agents).toContain("`arsenal list --json --non-interactive`");
+    expect(agents).toContain("`arsenal get <id> --json --non-interactive`");
+    expect(agents).toContain("Do not install Arsenal.");
+    expect(agents).not.toContain("npx");
+    io.out = "";
+
+    // Switching runner changes the block, which must be refreshed explicitly.
+    expect(await run(["node", "arsenal", "init", "--agent", "pi", "--json"], runtime)).toBe(
+      ExitCode.conflict,
+    );
+    expect(await readFile(path.join(project, "AGENTS.md"), "utf8")).toBe(agents);
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "init", "--agent", "pi", "--replace", "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(await readFile(path.join(project, "AGENTS.md"), "utf8")).toContain(
+      "npx --yes skill-arsenal@latest list",
+    );
+  });
+
   it("creates, appends, stays unchanged, conflicts on edit, and refreshes with --replace", async () => {
     const home = await tempDir();
     const project = await tempDir();

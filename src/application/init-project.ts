@@ -101,6 +101,7 @@ export async function initProject(input: {
 
     const agentsMd = await syncProjectAgentsMd({
       projectDir: input.projectDir,
+      runner: input.runner,
       replace: input.replace,
     });
 

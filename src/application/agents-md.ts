@@ -6,15 +6,17 @@ import {
   agentsBlockStartMarker,
   agentsBlockText,
 } from "../templates/agents-block.js";
+import type { FinderRunner } from "../templates/skill-finder.js";
 
 export type AgentsMdStatus = "installed" | "unchanged";
 
 export async function syncProjectAgentsMd(input: {
   projectDir: string;
+  runner: FinderRunner;
   replace: boolean;
 }): Promise<AgentsMdStatus> {
   const agentsPath = path.join(input.projectDir, "AGENTS.md");
-  const expected = agentsBlockText();
+  const expected = agentsBlockText(input.runner);
 
   let info;
   try {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Local runner in AGENTS.md and agent-independent smoke test
+
+`init --runner local` now writes `arsenal` commands into the `AGENTS.md` block as well as Skill Finder; before, the block always used npx. The packed smoke test removes agent-detection variables so it passes inside a coding-agent session.
+
 ## 2026-12-09 — Runner versioning policy
 
 `project.md` §8 records the decision: generated Finder and `AGENTS.md` commands use `@latest` before 1.0 and the major range (`@1`) from 1.0, breaking command changes require a new major, and projects change major only through `init --replace`. Documentation only; behavior is unchanged.

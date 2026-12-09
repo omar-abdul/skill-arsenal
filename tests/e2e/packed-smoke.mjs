@@ -73,7 +73,13 @@ try {
   assert.equal(manifest.bin.arsenal, "dist/cli.js");
   await access(path.join(installed, "dist", "cli.js"));
   await assert.rejects(access(path.join(installed, "src", "cli.ts")), { code: "ENOENT" });
-  const env = { ...process.env, ARSENAL_HOME: home };
+  // Drop the variables Arsenal uses to detect a coding agent, so running this test inside an
+  // agent session still exercises the default .agents/skills target.
+  const agentVariable = /^(AI_AGENT|CLAUDECODE|CLAUDE_CODE|CURSOR_|CODEX_)/;
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !agentVariable.test(key))),
+    ARSENAL_HOME: home,
+  };
   async function arsenal(args) {
     const { stdout, stderr } = await runPnpm(["--dir", consumer, "exec", "arsenal", ...args], {
       env,
