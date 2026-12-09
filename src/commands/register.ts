@@ -112,7 +112,7 @@ export function registerCommands(program: Command, runtime: Runtime): void {
           return {
             human:
               result.status === "preview"
-                ? `${result.diff}Preview only. Run with --diff to see the full patch. Review content and redistribution rights, then pass --approve-redistribution to publish.\n`
+                ? `${result.diff}${result.catalogCurrent ? "" : "registry.json is out of date and will be regenerated when you publish.\n"}Preview only. Run with --diff to see the full patch. Review content and redistribution rights, then pass --approve-redistribution to publish.\n`
                 : `${result.diff}Pushed ${result.revision} to ${result.remote}.\n`,
             warnings: [],
             data: result,

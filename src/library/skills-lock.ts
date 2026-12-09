@@ -101,6 +101,18 @@ function resolveGitUrl(entry: z.infer<typeof skillsLockEntrySchema>): string | n
   return null;
 }
 
+/**
+ * Skills lockfiles may name the SKILL.md file; Arsenal provenance records the skill directory.
+ * A SKILL.md at the repository root means the skill is the whole repository, so no path.
+ */
+function skillDirectoryPath(portablePath: string): string | undefined {
+  const segments = portablePath.split("/");
+  if (segments.at(-1)?.toLowerCase() !== "skill.md") {
+    return portablePath;
+  }
+  return segments.length === 1 ? undefined : segments.slice(0, -1).join("/");
+}
+
 function mapEntryToGitSource(entry: z.infer<typeof skillsLockEntrySchema>): GitSource | null {
   const url = resolveGitUrl(entry);
   if (url === null) {
@@ -110,7 +122,7 @@ function mapEntryToGitSource(entry: z.infer<typeof skillsLockEntrySchema>): GitS
   let skillPath: string | undefined;
   if (entry.skillPath !== undefined && entry.skillPath.trim() !== "") {
     try {
-      skillPath = assertPortableRelative(entry.skillPath);
+      skillPath = skillDirectoryPath(assertPortableRelative(entry.skillPath));
     } catch {
       return null;
     }

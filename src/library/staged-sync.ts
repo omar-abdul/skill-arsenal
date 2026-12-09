@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { rejected } from "../domain/errors.js";
+import { isNodeError, rejected } from "../domain/errors.js";
 import type { LibraryLayout } from "../storage/home.js";
 import { readSkillTree } from "../storage/skill-tree.js";
 import type { ScannedSkill } from "./scan.js";
@@ -11,6 +11,7 @@ export async function verifyStagedLibrary(
   layout: LibraryLayout,
   skills: readonly ScannedSkill[],
   git: (args: string[]) => Promise<string>,
+  options: { registryMayBeMissing?: boolean } = {},
 ): Promise<void> {
   const algorithm = (await git(["rev-parse", "--show-object-format"])).trim();
   if (algorithm !== "sha1" && algorithm !== "sha256") {
@@ -22,7 +23,21 @@ export async function verifyStagedLibrary(
     expected.set(relativePath, createHash(algorithm).update(header).update(bytes).digest("hex"));
   }
   for (const file of [".gitignore", "library.lock.json", "registry.json", "sources.json"]) {
-    add(file, await readFile(path.join(layout.libraryRoot, file)));
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(path.join(layout.libraryRoot, file));
+    } catch (error: unknown) {
+      // A preview does not regenerate the catalog, so an absent one is simply not staged.
+      if (
+        file === "registry.json" &&
+        options.registryMayBeMissing === true &&
+        isNodeError(error, "ENOENT")
+      ) {
+        continue;
+      }
+      throw error;
+    }
+    add(file, bytes);
   }
   for (const skill of skills) {
     for (const file of await readSkillTree(skill.directory)) {

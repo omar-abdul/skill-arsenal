@@ -1,4 +1,5 @@
-import { rejected } from "../domain/errors.js";
+import { readFile } from "node:fs/promises";
+import { isNodeError, rejected } from "../domain/errors.js";
 import {
   libraryIndexSchema,
   registrySchema,
@@ -8,7 +9,7 @@ import {
 import { assertPortableRelative } from "../security/paths.js";
 import { skillLimits } from "../security/limits.js";
 import type { LibraryLayout } from "../storage/home.js";
-import { writeJsonAtomic } from "../storage/json.js";
+import { serializeJson, writeJsonAtomic } from "../storage/json.js";
 import { withLock } from "../storage/lock.js";
 import { scanSkillDirectory, type ScannedSkill } from "./scan.js";
 
@@ -66,6 +67,23 @@ export async function writeLibraryCatalog(
   registrySchema.parse(registry);
   await writeJsonAtomic(layout.registryPath, registry);
   await writeLibraryIndex(layout, skills);
+}
+
+/** True when registry.json on disk is exactly what writeLibraryCatalog would write. */
+export async function libraryCatalogIsCurrent(
+  layout: LibraryLayout,
+  skills: readonly ScannedSkill[],
+): Promise<boolean> {
+  let current: string;
+  try {
+    current = await readFile(layout.registryPath, "utf8");
+  } catch (error: unknown) {
+    if (isNodeError(error, "ENOENT")) {
+      return false;
+    }
+    throw error;
+  }
+  return current === serializeJson(personalRegistry(skills));
 }
 
 export async function writeLibraryIndex(

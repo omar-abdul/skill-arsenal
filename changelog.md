@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Read-only push preview and skill directory provenance
+
+A `push` preview no longer rewrites `registry.json`; it reports `catalogCurrent: false` when publishing will regenerate the catalog. Installing a skill adopted from a `skills-lock.json` whose `skillPath` names `SKILL.md` now records the skill directory, as the lockfile contract specifies. Existing library lock entries are not rewritten.
+
 ## 2026-12-09 — Push previews large libraries
 
 `push` failed with `stdout maxBuffer length exceeded` (reported as a network error, exit 5) when the staged diff exceeded 1 MiB, as on the first push of a library with many skills. The preview now shows a per-file summary; `--diff` shows the full patch. Push reads Git output with a 64 MiB cap, and Git output overflow anywhere is reported as a validation rejection (exit 6) instead of a network failure.

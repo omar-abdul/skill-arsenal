@@ -163,6 +163,41 @@ describe("personal library push", () => {
     expect(await git(remote.directory, "rev-parse", "refs/heads/main")).toMatch(/^[a-f0-9]{40}$/);
   });
 
+  it("previews without rewriting registry.json, then regenerates it on publish", async () => {
+    const home = path.join(await tempDir(), "home");
+    const remote = await bareRemote();
+    const { runtime, io } = capture(home);
+    const source = await createSkill(await tempDir());
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    await configureIdentity(home);
+    expect(await run(["node", "arsenal", "install", source, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    const registryPath = path.join(home, "library", "registry.json");
+    const current = await readFile(registryPath, "utf8");
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--json"], runtime)).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({ data: { catalogCurrent: true } });
+
+    const stale = `${JSON.stringify({ schemaVersion: 1, name: "personal", skills: [] }, null, 2)}\n`;
+    await writeFile(registryPath, stale);
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--json"], runtime)).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      data: { status: "preview", catalogCurrent: false },
+    });
+    expect(await readFile(registryPath, "utf8")).toBe(stale);
+
+    io.out = "";
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(await readFile(registryPath, "utf8")).toBe(current);
+    expect(await git(remote.directory, "show", "main:registry.json")).toBe(current.trim());
+  });
+
   it("selects a named remote explicitly and never pushes it to origin", async () => {
     const home = path.join(await tempDir(), "home");
     const origin = await bareRemote();

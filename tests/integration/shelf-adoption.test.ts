@@ -305,6 +305,52 @@ describe("skills-lock provenance on path install", () => {
     expect((await libraryRecord(home, "cred-skill")).source).toEqual({ kind: "local" });
   });
 
+  it("records the skill directory when skillPath names the SKILL.md file", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const { runtime, io } = capture(home, project);
+    await setupHome(runtime, io);
+
+    const nested = path.join(project, "nested-skill");
+    await writeValidSkill(nested, "nested-skill");
+    const rootSkill = path.join(project, "root-skill");
+    await writeValidSkill(rootSkill, "root-skill");
+    await writeFile(
+      path.join(project, "skills-lock.json"),
+      JSON.stringify({
+        version: 1,
+        skills: {
+          "nested-skill": {
+            sourceUrl: "https://github.com/acme/skills.git",
+            skillPath: "plugins/acme/skills/nested-skill/SKILL.md",
+          },
+          "root-skill": {
+            sourceUrl: "https://github.com/acme/root-skill.git",
+            skillPath: "SKILL.md",
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    expect(await run(["node", "arsenal", "install", nested, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect((await libraryRecord(home, "nested-skill")).source).toEqual({
+      kind: "git",
+      url: "https://github.com/acme/skills.git",
+      path: "plugins/acme/skills/nested-skill",
+    });
+    io.out = "";
+    expect(await run(["node", "arsenal", "install", rootSkill, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect((await libraryRecord(home, "root-skill")).source).toEqual({
+      kind: "git",
+      url: "https://github.com/acme/root-skill.git",
+    });
+  });
+
   it("records local provenance when skillPath contains ..", async () => {
     const home = await tempDir();
     const project = await tempDir();

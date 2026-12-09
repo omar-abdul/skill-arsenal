@@ -30,6 +30,11 @@ export async function readJsonSchema<T>(filePath: string, schema: z.ZodType<T>):
   return parsed.data;
 }
 
+/** The exact text writeJsonAtomic stores, so callers can compare without writing. */
+export function serializeJson(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
 export async function writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
   const directory = path.dirname(filePath);
   await mkdir(directory, { recursive: true });
@@ -37,6 +42,6 @@ export async function writeJsonAtomic(filePath: string, value: unknown): Promise
     directory,
     `.${path.basename(filePath)}.${randomBytes(4).toString("hex")}.tmp`,
   );
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  await writeFile(temporary, serializeJson(value), "utf8");
   await rename(temporary, filePath);
 }

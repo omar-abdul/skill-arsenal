@@ -3,7 +3,7 @@ import path from "node:path";
 import { conflict, invalidArguments, isNodeError, rejected } from "../domain/errors.js";
 import { runGit } from "../git/exec.js";
 import { assertGitRef, gitCloneUrl } from "../git/source.js";
-import { writeLibraryCatalog } from "../library/catalog.js";
+import { libraryCatalogIsCurrent, writeLibraryCatalog } from "../library/catalog.js";
 import { validateLibraryForSync } from "../library/validate-sync.js";
 import { verifyStagedLibrary } from "../library/staged-sync.js";
 import { libraryLayout } from "../storage/home.js";
@@ -29,6 +29,8 @@ export type PushResult = {
   revision: string | undefined;
   changes: string[];
   diff: string;
+  /** False when publishing will regenerate registry.json; the preview leaves it untouched. */
+  catalogCurrent: boolean;
 };
 
 export async function pushLibrary(input: {
@@ -137,7 +139,13 @@ export async function pushLibrary(input: {
         );
       }
       const skills = await validateLibraryForSync(layout);
-      await writeLibraryCatalog(layout, skills);
+      // A preview must not change the library; only an approved publish rebuilds the catalog.
+      let catalogCurrent = true;
+      if (input.approve) {
+        await writeLibraryCatalog(layout, skills);
+      } else {
+        catalogCurrent = await libraryCatalogIsCurrent(layout, skills);
+      }
       const branch = assertGitRef((await git(["symbolic-ref", "--short", "HEAD"])).trim());
       let hasHead = true;
       try {
@@ -157,7 +165,9 @@ export async function pushLibrary(input: {
         // Respect ignore rules. Missing ignored files fail index verification.
         await git(["add", "-A", "--", ...publishedPaths]);
         const stagedSkills = await validateLibraryForSync(layout);
-        await verifyStagedLibrary(layout, stagedSkills, git);
+        await verifyStagedLibrary(layout, stagedSkills, git, {
+          registryMayBeMissing: !input.approve,
+        });
         changes = (await git(["diff", "--cached", "--name-only", "-z"]))
           .split("\0")
           .filter(Boolean);
@@ -179,7 +189,7 @@ export async function pushLibrary(input: {
       }
       if (!input.approve) {
         await unstage(git, hasHead);
-        return { remote, status: "preview", revision: undefined, changes, diff };
+        return { remote, status: "preview", revision: undefined, changes, diff, catalogCurrent };
       }
       try {
         if (hasHead) {
@@ -215,7 +225,7 @@ export async function pushLibrary(input: {
         }
         throw error;
       }
-      return { remote, status: "pushed", revision, changes, diff };
+      return { remote, status: "pushed", revision, changes, diff, catalogCurrent };
     } finally {
       await rm(hooksPath, { recursive: true, force: true });
     }
