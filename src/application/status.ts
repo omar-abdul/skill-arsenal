@@ -12,6 +12,7 @@ import { hashSkillTree, readSkillTree } from "../storage/skill-tree.js";
 
 export type ProjectDriftRow = {
   id: string;
+  agent: AgentId;
   status: DriftKind;
   path: string;
   contentHash: string | null;
@@ -64,6 +65,7 @@ export async function projectStatus(input: {
     const globalHash = libraryLock.skills[skill.id]?.contentHash ?? null;
     rows.push({
       id: skill.id,
+      agent: input.agentId,
       status: classifyDrift({
         onDiskHash: skill.contentHash,
         lockHash: managed ? record.contentHash : null,
@@ -88,6 +90,7 @@ export async function projectStatus(input: {
     const globalHash = libraryLock.skills[id]?.contentHash ?? null;
     rows.push({
       id,
+      agent: input.agentId,
       status: classifyDrift({
         onDiskHash,
         lockHash: record.contentHash,
@@ -113,4 +116,42 @@ export async function projectStatus(input: {
     .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
 
   return { project: rows, library, warnings: scanned.warnings };
+}
+
+/** Most attention-worthy first: a library row reports the worst state among its project copies. */
+const driftSeverity: readonly DriftKind[] = [
+  "modified",
+  "missing",
+  "outdated",
+  "unmanaged",
+  "current",
+];
+
+export async function projectStatusForAgents(input: {
+  home: string;
+  projectDir: string;
+  agentIds: readonly AgentId[];
+}): Promise<{ project: ProjectDriftRow[]; library: LibraryDriftRow[]; warnings: string[] }> {
+  const project: ProjectDriftRow[] = [];
+  const warnings: string[] = [];
+  let library: LibraryDriftRow[] = [];
+  for (const agentId of input.agentIds) {
+    const reported = await projectStatus({
+      home: input.home,
+      projectDir: input.projectDir,
+      agentId,
+    });
+    project.push(...reported.project);
+    warnings.push(...reported.warnings);
+    library = reported.library;
+  }
+  library = library.map((row) => {
+    const states = project.filter((item) => item.id === row.id).map((item) => item.status);
+    const worst = driftSeverity.find((state) => states.includes(state));
+    return { ...row, projectStatus: worst ?? "absent" };
+  });
+  project.sort((left, right) =>
+    left.id === right.id ? (left.agent < right.agent ? -1 : 1) : left.id < right.id ? -1 : 1,
+  );
+  return { project, library, warnings: [...new Set(warnings)] };
 }

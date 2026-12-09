@@ -629,6 +629,15 @@ Detection is advisory: absent folders do not prove an agent is absent. Explicit
 non-interactively. Deduplicate targets that share a directory. Never install
 outside the resolved project root.
 
+Detection chooses where new copies go (`get`, `init`). Commands that act on
+existing copies (`status`, `update`, `remove`, `list --project`) use the agents
+recorded in the project lockfile when `--agent` is omitted, and fall back to
+detection only when nothing is recorded. Detection alone must never narrow them,
+because Arsenal itself creates agent folders: after `get --agent claude-code`
+adds `.claude/`, a detection-only command would silently ignore the
+`.agents/skills` copies. `remove` checks every selected copy for local edits
+before deleting any of them.
+
 Use a single installation engine for all adapters. Multiple physical copies are
 acceptable for v0.1, but track each and detect divergence. Do not assume a skill
 authored for one agent is compatible with all agents; flag agent-specific tools
@@ -797,6 +806,15 @@ paths with spaces; initialize project, acquire skill, materialize it, commit and
 clone into an environment without Arsenal. The current CI matrix runs checks,
 build and packed-package smoke tests on native Linux, macOS and Windows. WSL
 coverage and actual agent evaluation remain separate release gates.
+
+Full manual runs, meaning a packed-tarball journey or an agent evaluation
+rather than the automated suite, run in a throwaway directory outside this
+repository, such as `~/projects/temp/test-skill-arsenal/`, which is deleted
+afterwards. Running inside the repository lets an agent read the repository's
+own `AGENTS.md`, source and specification, which describe Arsenal and Skill
+Finder and so contaminate the evaluation. Use a dedicated `ARSENAL_HOME`, never
+the developer's library, and remove agent-detection environment variables from
+CLI runs unless the agent itself is under test.
 
 Agent evaluation is a separate release concern. Build a fixture library with
 relevant, irrelevant and conflicting skills. Run representative tasks against a

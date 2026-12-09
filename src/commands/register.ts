@@ -3,11 +3,11 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { dedupeAgents, requireAgent, type AgentId } from "../agents/adapters.js";
 import { executeCommand } from "../output/present.js";
-import { resolveAgentIds } from "../application/agents.js";
+import { resolveAgentIds, resolveProjectAgentIds } from "../application/agents.js";
 import { getSkills } from "../application/get-skills.js";
 import { initProject } from "../application/init-project.js";
 import { removeProjectSkill } from "../application/remove-project.js";
-import { projectStatus } from "../application/status.js";
+import { projectStatusForAgents } from "../application/status.js";
 import { pushLibrary } from "../application/push-library.js";
 import { pullLibrary } from "../application/pull-library.js";
 import { setupLibrary } from "../application/setup-library.js";
@@ -17,7 +17,11 @@ import { installGitSkill } from "../application/install-git.js";
 import { installLocalSkill } from "../application/install-local.js";
 import { installProjectSkills } from "../application/install-project-skills.js";
 import { gitCloneUrl } from "../git/source.js";
-import { listGlobalSkills, listInstalledProjectSkills } from "../application/list-skills.js";
+import {
+  listGlobalSkills,
+  listInstalledProjectSkills,
+  type ProjectSkillRow,
+} from "../application/list-skills.js";
 import { searchGlobalSkills } from "../application/search-skills.js";
 import { invalidArguments, notFound } from "../domain/errors.js";
 import { resolveProjectDir } from "../project/root.js";
@@ -250,26 +254,30 @@ export function registerCommands(program: Command, runtime: Runtime): void {
         const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
         if (options.project === true) {
           const home = resolveArsenalHome(runtime.env, runtime.cwd);
-          const [agentId] = await resolveAgentIds({
+          const { agentIds } = await resolveProjectAgentIds({
             home,
             explicit: agents,
             env: runtime.env,
             projectDir: resolvedProject,
+            includeDetected: true,
           });
-          if (agentId === undefined) {
-            throw invalidArguments("Pass --agent.");
+          const skills: (ProjectSkillRow & { agent: AgentId })[] = [];
+          const warnings: string[] = [];
+          for (const agentId of agentIds) {
+            const listed = await listInstalledProjectSkills({
+              projectDir: resolvedProject,
+              agentId,
+            });
+            skills.push(...listed.skills.map((skill) => ({ ...skill, agent: agentId })));
+            warnings.push(...listed.warnings);
           }
-          const listed = await listInstalledProjectSkills({
-            projectDir: resolvedProject,
-            agentId,
-          });
-          const lines = listed.skills.map(
-            (skill) => `${skill.status}\t${skill.id}\t${skill.description}`,
+          const lines = skills.map(
+            (skill) => `${skill.status}\t${skill.id}\t${skill.agent}\t${skill.description}`,
           );
           return {
             human: lines.length === 0 ? "No project skills.\n" : textBlock(lines),
-            warnings: listed.warnings,
-            data: { skills: listed.skills },
+            warnings,
+            data: { skills },
           };
         }
         const listed = await listGlobalSkills({
@@ -349,28 +357,32 @@ export function registerCommands(program: Command, runtime: Runtime): void {
       await executeCommand(runtime, json, async () => {
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
         const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
-        const [agentId] = await resolveAgentIds({
+        const { agentIds } = await resolveProjectAgentIds({
           home,
           explicit: agents,
           env: runtime.env,
           projectDir: resolvedProject,
+          includeDetected: true,
         });
-        if (agentId === undefined) {
-          throw invalidArguments("Pass --agent.");
-        }
-        const reported = await projectStatus({
+        const reported = await projectStatusForAgents({
           home,
           projectDir: resolvedProject,
-          agentId,
+          agentIds,
         });
         const lines = [
-          ...reported.project.map((row) => `project\t${row.status}\t${row.id}`),
+          ...reported.project.map((row) => `project\t${row.status}\t${row.id}\t${row.path}`),
           ...reported.library.map((row) => `library\t${row.projectStatus}\t${row.id}`),
         ];
         return {
           human: lines.length === 0 ? "No skills.\n" : textBlock(lines),
           warnings: reported.warnings,
-          data: { agent: agentId, project: reported.project, library: reported.library },
+          // `agent` is kept for existing consumers; `agents` lists every agent reported.
+          data: {
+            agent: agentIds[0],
+            agents: agentIds,
+            project: reported.project,
+            library: reported.library,
+          },
         };
       });
     });
@@ -385,19 +397,17 @@ export function registerCommands(program: Command, runtime: Runtime): void {
       await executeCommand(runtime, json, async () => {
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
         const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
-        const [agentId] = await resolveAgentIds({
+        const { agentIds, fromLock } = await resolveProjectAgentIds({
           home,
           explicit: agents,
           env: runtime.env,
           projectDir: resolvedProject,
         });
-        if (agentId === undefined) {
-          throw invalidArguments("Pass --agent.");
-        }
         const updated = await updateProjectSkills({
           home,
           projectDir: resolvedProject,
-          agentId,
+          agentIds,
+          recordedOnly: fromLock,
           skillIds: names,
           replace: options.replace === true,
         });
@@ -422,25 +432,26 @@ export function registerCommands(program: Command, runtime: Runtime): void {
       await executeCommand(runtime, json, async () => {
         const home = resolveArsenalHome(runtime.env, runtime.cwd);
         const resolvedProject = await resolveProjectDir(runtime.cwd, projectDir);
-        const [agentId] = await resolveAgentIds({
-          home,
-          explicit: agents,
-          env: runtime.env,
-          projectDir: resolvedProject,
-        });
-        if (agentId === undefined) {
-          throw invalidArguments("Pass --agent.");
-        }
+        // Without --agent, remove every recorded copy so none is left behind silently.
+        const explicitAgents =
+          agents.length === 0
+            ? undefined
+            : await resolveAgentIds({
+                home,
+                explicit: agents,
+                env: runtime.env,
+                projectDir: resolvedProject,
+              });
         const removed = await removeProjectSkill({
           projectDir: resolvedProject,
-          agentId,
+          ...(explicitAgents === undefined ? {} : { agentIds: explicitAgents }),
           skillId: name,
           replace: options.replace === true,
         });
         return {
-          human: `removed\t${removed.id}\t${removed.path}\n`,
+          human: textBlock(removed.map((result) => `removed\t${result.id}\t${result.path}`)),
           warnings: [],
-          data: { results: [removed] },
+          data: { results: removed },
         };
       });
     });

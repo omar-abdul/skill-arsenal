@@ -39,21 +39,25 @@ async function directoryHash(directory: string): Promise<string | null> {
   return hashSkillTree(await readSkillTree(directory));
 }
 
+/** Removes the copies for `agentIds`, or every recorded copy when it is omitted. */
 export async function removeProjectSkill(input: {
   projectDir: string;
-  agentId: AgentId;
+  agentIds?: readonly AgentId[];
   skillId: string;
   replace: boolean;
-}): Promise<RemoveResult> {
+}): Promise<RemoveResult[]> {
   const id = assertSkillId(input.skillId);
   return withLock(projectMutationLock(input.projectDir), async () => {
     const lock = await readProjectLock(input.projectDir);
     const record = lock.skills[id];
-    const targets = record?.targets.filter((target) => target.agent === input.agentId) ?? [];
+    const selected = (agent: AgentId): boolean =>
+      input.agentIds === undefined || input.agentIds.includes(agent);
+    const targets = record?.targets.filter((target) => selected(target.agent)) ?? [];
     if (record === undefined || targets.length === 0) {
       throw notFound(`Project skill ${id} is not managed. Unmanaged skills are left in place.`);
     }
     const destinations = targets.map((target) => ({
+      agent: target.agent,
       path: target.path,
       destination: assertInsideRoot(input.projectDir, path.join(input.projectDir, target.path)),
     }));
@@ -63,7 +67,8 @@ export async function removeProjectSkill(input: {
         throw conflict(`Project skill ${id} has local edits. Pass --replace to remove it anyway.`);
       }
     }
-    const kept = record.targets.filter((target) => target.agent !== input.agentId);
+    // Check every selected copy before deleting any of them.
+    const kept = record.targets.filter((target) => !selected(target.agent));
     for (const target of destinations) {
       const stillUsed = kept.some((item) => item.path === target.path);
       if (!stillUsed) {
@@ -77,10 +82,16 @@ export async function removeProjectSkill(input: {
       next.skills[id] = { ...record, targets: kept };
     }
     await writeProjectLock(input.projectDir, next);
-    const reported = destinations[0];
-    if (reported === undefined) {
+    if (destinations.length === 0) {
       throw invalidArguments(`Project skill ${id} has no target to remove.`);
     }
-    return { id, agent: input.agentId, status: "removed", path: reported.path };
+    return destinations
+      .map((target): RemoveResult => ({
+        id,
+        agent: target.agent,
+        status: "removed",
+        path: target.path,
+      }))
+      .sort((left, right) => (left.agent < right.agent ? -1 : left.agent > right.agent ? 1 : 0));
   });
 }

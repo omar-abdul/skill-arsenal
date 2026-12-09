@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Project commands follow recorded agents
+
+`status`, `update`, `remove`, and `list --project` now act on every agent recorded in `arsenal.lock.json` when `--agent` is omitted. Before, they used the detected agent, which changed as soon as `get --agent claude-code` created `.claude/`: `status` and `update` then ignored the `.agents/skills` copies, and `remove` deleted only one copy. `remove` refuses if any selected copy has local edits. `status` JSON adds `agents` and a per-row `agent` and keeps `agent`; `remove` returns one result per copy. `project.md` also records that full manual runs happen in a throwaway directory outside the repository.
+
 ## 2026-12-09 — Local runner in AGENTS.md and agent-independent smoke test
 
 `init --runner local` now writes `arsenal` commands into the `AGENTS.md` block as well as Skill Finder; before, the block always used npx. The packed smoke test removes agent-detection variables so it passes inside a coding-agent session.

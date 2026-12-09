@@ -106,7 +106,7 @@ npx --yes skill-arsenal@latest search sveltekit
 npx --yes skill-arsenal@latest get sveltekit
 ```
 
-With no `--agent`, Arsenal uses the coding agent indicated by the environment, or by a single project marker such as `.cursor`, `.claude`, `.codex`, or `.pi`. Otherwise the skill is placed in `.agents/skills/<id>`, which Cursor, Codex, Pi, and many other agents already read. Claude Code uses `.claude/skills/<id>`. Pass `--agent` when you want a specific target:
+With no `--agent`, Arsenal uses the coding agent indicated by the environment, or by a single project marker such as `.cursor`, `.claude`, `.codex`, or `.pi`. Otherwise the skill is placed in `.agents/skills/<id>`, which Cursor, Codex, Pi, and many other agents already read. Claude Code uses `.claude/skills/<id>`. Pass `--agent` when you want a specific target. Once a project has copies, `status`, `update`, `remove`, and `list --project` act on every agent recorded in `arsenal.lock.json` unless you pass `--agent`, so adding a copy for another agent never hides the existing ones:
 
 ```sh
 npx --yes skill-arsenal@latest get sveltekit --agent claude-code

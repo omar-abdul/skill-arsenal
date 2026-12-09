@@ -47,6 +47,61 @@ afterEach(async () => {
 });
 
 describe("project drift", () => {
+  it("keeps acting on every recorded agent after another agent's folder appears", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "sveltekit");
+    await writeSkill(source, "Original");
+    const { runtime, io } = capture(home, project);
+    const generic = path.join(project, ".agents", "skills", "sveltekit", "SKILL.md");
+    const claude = path.join(project, ".claude", "skills", "sveltekit", "SKILL.md");
+    const arsenal = async (...args: string[]): Promise<number> => {
+      io.out = "";
+      return run(["node", "arsenal", ...args, "--json"], runtime);
+    };
+
+    expect(await arsenal("install", source)).toBe(ExitCode.success);
+    expect(await arsenal("get", "sveltekit")).toBe(ExitCode.success);
+    // This creates .claude/, which project detection would otherwise prefer from now on.
+    expect(await arsenal("get", "sveltekit", "--agent", "claude-code")).toBe(ExitCode.success);
+
+    await writeSkill(source, "Updated");
+    expect(await arsenal("install", source, "--replace")).toBe(ExitCode.success);
+    expect(await arsenal("status")).toBe(ExitCode.success);
+    const status = JSON.parse(io.out) as {
+      data: { agents: string[]; project: { agent: string; status: string }[] };
+    };
+    expect(status.data.agents).toEqual(["agents", "claude-code"]);
+    expect(status.data.project.map((row) => `${row.agent}:${row.status}`)).toEqual([
+      "agents:outdated",
+      "claude-code:outdated",
+    ]);
+
+    expect(await arsenal("update")).toBe(ExitCode.success);
+    expect(await readFile(generic, "utf8")).toContain("Updated");
+    expect(await readFile(claude, "utf8")).toContain("Updated");
+
+    // An edit to either copy stops a plain remove from deleting any copy.
+    await writeFile(generic, `${await readFile(generic, "utf8")}local edit\n`);
+    expect(await arsenal("remove", "sveltekit")).toBe(ExitCode.conflict);
+    await access(generic);
+    await access(claude);
+    expect(await arsenal("update", "missing-skill")).toBe(ExitCode.notFound);
+
+    expect(await arsenal("remove", "sveltekit", "--replace")).toBe(ExitCode.success);
+    expect(
+      (JSON.parse(io.out) as { data: { results: { agent: string }[] } }).data.results.map(
+        (result) => result.agent,
+      ),
+    ).toEqual(["agents", "claude-code"]);
+    await expect(access(generic)).rejects.toThrow();
+    await expect(access(claude)).rejects.toThrow();
+    const lock = JSON.parse(await readFile(path.join(project, "arsenal.lock.json"), "utf8")) as {
+      skills: Record<string, unknown>;
+    };
+    expect(lock.skills["sveltekit"]).toBeUndefined();
+  });
+
   it("reports drift, updates a clean copy, and keeps local edits", async () => {
     const home = await tempDir();
     const project = await tempDir();

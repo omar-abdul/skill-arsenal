@@ -28,6 +28,7 @@ type GlobalTree = SkillFile[] | null | { error: unknown };
 
 type PlannedUpdate = {
   id: string;
+  agent: AgentId;
   destination: string;
   relativePath: string;
   contentHash: string;
@@ -75,13 +76,17 @@ function withTarget(
 export async function updateProjectSkills(input: {
   home: string;
   projectDir: string;
-  agentId: AgentId;
+  agentIds: readonly AgentId[];
+  /**
+   * True when agentIds came from the project lock rather than --agent or detection: then only
+   * copies the lock records for each agent are touched, and a named skill must already be there.
+   */
+  recordedOnly?: boolean;
   skillIds: readonly string[];
   replace: boolean;
 }): Promise<{ results: UpdateResult[]; warnings: string[] }> {
   const named = input.skillIds.map((skillId) => assertSkillId(skillId));
   const layout = await ensureLibrary(input.home);
-  const agent = requireAgent(input.agentId);
   const warnings: string[] = [];
 
   // Snapshot global metadata and bytes together; pull can replace the library once this lock ends.
@@ -113,76 +118,96 @@ export async function updateProjectSkills(input: {
     const ids = named.length > 0 ? named : Object.keys(lock.skills).sort();
     const plans: PlannedUpdate[] = [];
 
-    for (const id of ids) {
-      const global: LibrarySkillRecord | undefined = libraryLock.skills[id];
-      const record = next.skills[id];
-      const target = record?.targets.find((item) => item.agent === input.agentId);
-      const destination = assertInsideRoot(
-        input.projectDir,
-        target !== undefined
-          ? path.join(input.projectDir, target.path)
-          : path.join(agent.projectSkillRoot(input.projectDir), id),
-      );
-      const relativePath = portableRelative(input.projectDir, destination);
-      if (global === undefined) {
-        if (named.length > 0) {
+    const recordedOnly = input.recordedOnly === true;
+    if (recordedOnly) {
+      for (const id of named) {
+        const recordedAgents = next.skills[id]?.targets.map((target) => target.agent) ?? [];
+        if (!input.agentIds.some((agentId) => recordedAgents.includes(agentId))) {
+          throw notFound(`Project skill ${id} is not installed. Use arsenal get ${id}.`);
+        }
+      }
+    }
+    for (const agentId of input.agentIds) {
+      const agent = requireAgent(agentId);
+      for (const id of ids) {
+        const global: LibrarySkillRecord | undefined = libraryLock.skills[id];
+        const record = next.skills[id];
+        const target = record?.targets.find((item) => item.agent === agentId);
+        if (recordedOnly && target === undefined) {
+          continue;
+        }
+        const destination = assertInsideRoot(
+          input.projectDir,
+          target !== undefined
+            ? path.join(input.projectDir, target.path)
+            : path.join(agent.projectSkillRoot(input.projectDir), id),
+        );
+        const relativePath = portableRelative(input.projectDir, destination);
+        if (global === undefined) {
+          if (named.length > 0) {
+            throw notFound(`Global skill ${id} was not found.`);
+          }
+          continue;
+        }
+        const diskHash = await onDiskHash(destination);
+        const source = sourceForProject(global);
+        if (diskHash === null && named.length === 0) {
+          warnings.push(`Left ${id} missing. Pass the skill id to copy it again.`);
+          continue;
+        }
+        const locallyEdited =
+          diskHash !== null && record !== undefined && diskHash !== record.contentHash;
+        if (locallyEdited && !input.replace) {
+          if (named.length > 0) {
+            throw conflict(
+              `Project skill ${id} has local edits. Pass --replace to overwrite them.`,
+            );
+          }
+          warnings.push(`Left ${id} in place because the project copy has local edits.`);
+          plans.push({
+            id,
+            agent: agentId,
+            destination,
+            relativePath,
+            contentHash: diskHash ?? global.contentHash,
+            source,
+            files: null,
+            status: "skipped",
+            record,
+          });
+          continue;
+        }
+        if (diskHash === global.contentHash) {
+          plans.push({
+            id,
+            agent: agentId,
+            destination,
+            relativePath,
+            contentHash: global.contentHash,
+            source,
+            files: null,
+            status: "unchanged",
+            record,
+          });
+          continue;
+        }
+        const files = globalTrees.get(id);
+        if (files === undefined || files === null) {
           throw notFound(`Global skill ${id} was not found.`);
         }
-        continue;
-      }
-      const diskHash = await onDiskHash(destination);
-      const source = sourceForProject(global);
-      if (diskHash === null && named.length === 0) {
-        warnings.push(`Left ${id} missing. Pass the skill id to copy it again.`);
-        continue;
-      }
-      const locallyEdited =
-        diskHash !== null && record !== undefined && diskHash !== record.contentHash;
-      if (locallyEdited && !input.replace) {
-        if (named.length > 0) {
-          throw conflict(`Project skill ${id} has local edits. Pass --replace to overwrite them.`);
-        }
-        warnings.push(`Left ${id} in place because the project copy has local edits.`);
+        if (!Array.isArray(files)) throw files.error;
         plans.push({
           id,
-          destination,
-          relativePath,
-          contentHash: diskHash ?? global.contentHash,
-          source,
-          files: null,
-          status: "skipped",
-          record,
-        });
-        continue;
-      }
-      if (diskHash === global.contentHash) {
-        plans.push({
-          id,
+          agent: agentId,
           destination,
           relativePath,
           contentHash: global.contentHash,
           source,
-          files: null,
-          status: "unchanged",
+          files,
+          status: "updated",
           record,
         });
-        continue;
       }
-      const files = globalTrees.get(id);
-      if (files === undefined || files === null) {
-        throw notFound(`Global skill ${id} was not found.`);
-      }
-      if (!Array.isArray(files)) throw files.error;
-      plans.push({
-        id,
-        destination,
-        relativePath,
-        contentHash: global.contentHash,
-        source,
-        files,
-        status: "updated",
-        record,
-      });
     }
 
     const results: UpdateResult[] = [];
@@ -190,8 +215,9 @@ export async function updateProjectSkills(input: {
       if (plan.files !== null) {
         await publishSkillDirectory(layout.tmpRoot, plan.destination, plan.files);
       }
-      const recorded = plan.record;
-      const target = recorded?.targets.find((item) => item.agent === input.agentId);
+      // Read the current record: an earlier plan for another agent may have updated it.
+      const recorded = next.skills[plan.id];
+      const target = recorded?.targets.find((item) => item.agent === plan.agent);
       const lockMatches =
         recorded !== undefined &&
         recorded.contentHash === plan.contentHash &&
@@ -199,7 +225,7 @@ export async function updateProjectSkills(input: {
       if (plan.status !== "skipped" && !lockMatches) {
         next.skills[plan.id] = withTarget(
           recorded,
-          input.agentId,
+          plan.agent,
           plan.relativePath,
           plan.contentHash,
           plan.source,
@@ -207,7 +233,7 @@ export async function updateProjectSkills(input: {
       }
       results.push({
         id: plan.id,
-        agent: input.agentId,
+        agent: plan.agent,
         status: plan.status,
         path: plan.relativePath,
         contentHash: plan.contentHash,
