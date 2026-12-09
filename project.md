@@ -450,7 +450,12 @@ skills into the project; remote acquisition is an explicit additional action.
 ```
 
 The optional catalog field records named-registry provenance; direct URL imports
-omit it. Local imports use a distinct source kind and may be non-updatable. Do
+omit it. Local imports use a distinct source kind and may be non-updatable.
+A Git install from a `file://` URL is recorded as a local import too: that URL
+names a folder on one machine, and the files and content hash are what the
+library preserves. Reinstalling the same skill from another source records
+that source. Bare-name installs adopt a copy already in the current project's
+agent skill folders before consulting a catalog. Do
 not persist absolute machine paths in synced metadata. License is optional
 metadata, not proof of permission to redistribute.
 

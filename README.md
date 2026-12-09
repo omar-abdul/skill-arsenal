@@ -70,7 +70,7 @@ A bare name is fetched from the [skills.sh](https://skills.sh) catalog and clone
 npx --yes skill-arsenal@latest install find-skills
 ```
 
-A folder that already contains `SKILL.md` is copied from disk. The path may be a symlink to a skill directory (for example a project skill installed by `npx skills`); Arsenal follows that link and copies regular file bytes into the library without storing symlinks. When a nearby `skills-lock.json` or `.skill-lock.json` lists the skill, the library lock records the Git provenance from that entry; otherwise the source stays `local`. Arsenal checks `./skills/<name>` and `./<name>` before it calls the catalog:
+A folder that already contains `SKILL.md` is copied from disk. The path may be a symlink to a skill directory (for example a project skill installed by `npx skills`); Arsenal follows that link and copies regular file bytes into the library without storing symlinks. When a nearby `skills-lock.json` or `.skill-lock.json` lists the skill, the library lock records the Git provenance from that entry; otherwise the source stays `local`. For a bare name, Arsenal checks `./skills/<name>`, `./<name>`, and the project's agent skill folders (such as `.agents/skills/<name>` or `.claude/skills/<name>`, where `npx skills` installs) before it calls the catalog, so a skill you already have is adopted with any edits you made. If two agent folders hold different copies, pass the folder path to choose one:
 
 ```sh
 npx --yes skill-arsenal@latest install ./path/to/skill
@@ -84,7 +84,7 @@ npx --yes skill-arsenal install --all
 
 This scans `.agents/skills` and `.claude/skills`, not the rest of the repository. It accepts direct skill-directory symlinks, validates all discovered skills before copying, and rejects duplicate IDs. Existing global skills with different content are left alone unless you explicitly pass `--replace`. Repeating the command is safe; unchanged skills are reported as such. This does not modify project copies or push the library to Git. Use `--json --non-interactive` for automation; `--all` cannot be combined with a source, `--skill`, or `--ref`.
 
-A Git repository can be a URL or a `host/owner/repo` shorthand. Pass `--skill` when the repository contains more than one skill, and `--ref` for a branch or tag:
+A Git repository can be a URL or a `host/owner/repo` shorthand. A `file://` URL is cloned like any other, but is recorded as a local copy, because that path only exists on your machine; installing the skill again from an https or ssh URL records that URL instead. Pass `--skill` when the repository contains more than one skill, and `--ref` for a branch or tag:
 
 ```sh
 npx --yes skill-arsenal@latest install https://github.com/example/skills.git --skill flutter

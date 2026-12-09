@@ -1,5 +1,5 @@
 export type ResolvedSkillName = {
-  via: "vercel-skills" | "local-skills" | "local-directory";
+  via: "vercel-skills" | "local-skills" | "local-directory" | "project-agent-skills";
   warnings: string[];
   git?: { url: string; skillId: string };
   directory?: string;

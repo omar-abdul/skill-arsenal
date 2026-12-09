@@ -74,11 +74,10 @@ afterEach(async () => {
 });
 
 describe("git install", () => {
-  it("clones a local repository, pins the revision, and refuses a different commit", async () => {
+  it("clones a file:// repository as a local copy and refuses a different commit", async () => {
     const home = await tempDir();
     const project = await tempDir();
     const repo = await commitSkillRepo();
-    const revision = (await git(repo, ["rev-parse", "HEAD"])).trim();
     const source = pathToFileURL(repo).href;
     const { runtime, io } = capture(home, project);
 
@@ -94,17 +93,17 @@ describe("git install", () => {
     ).toBe(ExitCode.success);
     const installed = JSON.parse(io.out) as {
       ok: boolean;
-      data: { id: string; source: { kind: string; revision: string; path: string; url: string } };
+      data: { id: string; source: unknown };
+      warnings: string[];
     };
     expect(installed.ok).toBe(true);
     expect(installed.data.id).toBe("demo");
-    expect(installed.data.source).toMatchObject({
-      kind: "git",
-      revision,
-      path: "skills/demo",
-      ref: "main",
-    });
-    expect(installed.data.source.url.startsWith("file:")).toBe(true);
+    // A file:// URL only exists on this machine, so no path or URL is recorded anywhere.
+    expect(installed.data.source).toEqual({ kind: "local" });
+    expect(installed.warnings.join(" ")).toContain("file:// URL only exists on this machine");
+    expect(await readFile(path.join(home, "library", "library.lock.json"), "utf8")).not.toContain(
+      "file:",
+    );
     io.out = "";
 
     expect(
@@ -115,6 +114,7 @@ describe("git install", () => {
     ).toBe(ExitCode.success);
     const projectSkill = path.join(project, ".agents", "skills", "demo", "SKILL.md");
     expect(await readFile(projectSkill, "utf8")).toContain("Demo skill");
+    expect(await readFile(path.join(project, "arsenal.lock.json"), "utf8")).not.toContain("file:");
 
     await writeFile(
       path.join(repo, "skills", "demo", "SKILL.md"),

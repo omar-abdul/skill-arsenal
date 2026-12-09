@@ -240,6 +240,52 @@ describe("skills-lock provenance on path install", () => {
     return lock.skills[skillId]!;
   }
 
+  it("adopts a bare name from a plain project's agent folder, and a later install's source wins", async () => {
+    const home = await tempDir();
+    const project = await tempDir(); // deliberately not a Git repository
+    const { runtime, io } = capture(home, project);
+    await setupHome(runtime, io);
+    const skillDir = path.join(project, ".agents", "skills", "awesome-skill");
+    await writeValidSkill(skillDir, "awesome-skill", "Edited locally");
+    await writeFile(
+      path.join(project, "skills-lock.json"),
+      JSON.stringify({
+        version: 1,
+        skills: {
+          "awesome-skill": {
+            sourceUrl: "https://github.com/acme/skills.git",
+            skillPath: "skills/awesome-skill/SKILL.md",
+            commit: "abc1234",
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    expect(await run(["node", "arsenal", "install", "awesome-skill", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({ data: { via: "project-agent-skills" } });
+    expect((await libraryRecord(home, "awesome-skill")).source).toEqual({
+      kind: "git",
+      url: "https://github.com/acme/skills.git",
+      path: "skills/awesome-skill",
+      revision: "abc1234",
+    });
+    expect(
+      await readFile(path.join(home, "library", "skills", "awesome-skill", "SKILL.md"), "utf8"),
+    ).toContain("Edited locally");
+    io.out = "";
+
+    // The same content installed from somewhere else records that source instead.
+    const elsewhere = path.join(await tempDir(), "awesome-skill");
+    await writeValidSkill(elsewhere, "awesome-skill", "Edited locally");
+    expect(await run(["node", "arsenal", "install", elsewhere, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect((await libraryRecord(home, "awesome-skill")).source).toEqual({ kind: "local" });
+  });
+
   it("records git provenance from a matching lock and falls back to local otherwise", async () => {
     const home = await tempDir();
     const project = await tempDir();

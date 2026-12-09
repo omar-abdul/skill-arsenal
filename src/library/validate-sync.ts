@@ -71,7 +71,12 @@ export async function validateLibraryForSync(layout: LibraryLayout): Promise<Sca
     assertSkillId(id);
     if (record.source.kind === "git") {
       const url = gitCloneUrl(record.source.url);
-      if (url === null || url.startsWith("file:")) {
+      if (url !== null && url.startsWith("file:")) {
+        throw rejected(
+          `Skill ${id} was installed from a file:// URL that only exists on this machine. Run arsenal install with its folder path to record it as a local copy, or arsenal uninstall ${id}.`,
+        );
+      }
+      if (url === null) {
         throw rejected(`Skill ${id} has a non-portable or unsafe Git source URL.`);
       }
       if (record.source.path !== undefined) {

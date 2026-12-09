@@ -4,7 +4,12 @@ import type { LibrarySkillRecord, ProjectSkillRecord } from "../domain/schemas.j
 export function sourceForProject(
   record: LibrarySkillRecord | undefined,
 ): ProjectSkillRecord["source"] {
-  if (record === undefined || record.source.kind === "local") {
+  // Libraries recorded before file:// installs became local copies may still hold such a URL.
+  if (
+    record === undefined ||
+    record.source.kind === "local" ||
+    record.source.url.toLowerCase().startsWith("file:")
+  ) {
     return { kind: "local" };
   }
   const source: {

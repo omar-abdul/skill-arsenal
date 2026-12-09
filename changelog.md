@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 — file:// installs are local copies; bare names adopt project skills
+
+A Git install from a `file://` URL is recorded as `kind: local` in the library and project lockfiles, so no machine path is persisted and `push` no longer refuses the library; an older library entry gets an actionable `push` error, and `get` never copies such a URL into a project. `install <name>` now checks the project's agent skill folders (`.agents/skills`, `.claude/skills`, …) before the skills.sh catalog, so a skill installed by `npx skills` is adopted with its edits and its `skills-lock.json` provenance instead of being fetched again; differing copies in two folders are a conflict.
+
 ## 2026-12-09 — Project commands follow recorded agents
 
 `status`, `update`, `remove`, and `list --project` now act on every agent recorded in `arsenal.lock.json` when `--agent` is omitted. Before, they used the detected agent, which changed as soon as `get --agent claude-code` created `.claude/`: `status` and `update` then ignored the `.agents/skills` copies, and `remove` deleted only one copy. `remove` refuses if any selected copy has local edits. `status` JSON adds `agents` and a per-row `agent` and keeps `agent`; `remove` returns one result per copy. `project.md` also records that full manual runs happen in a throwaway directory outside the repository.

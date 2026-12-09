@@ -1,5 +1,9 @@
 import { notFound } from "../domain/errors.js";
-import { cwdSkillDirectoryResolver, localSkillsDirectoryResolver } from "./local-skill.js";
+import {
+  cwdSkillDirectoryResolver,
+  localSkillsDirectoryResolver,
+  projectAgentSkillResolver,
+} from "./local-skill.js";
 import type { ResolvedSkillName, SkillNameQuery, SkillNameResolver } from "./types.js";
 import { vercelSkillsResolver } from "./vercel-skills.js";
 
@@ -10,6 +14,7 @@ import { vercelSkillsResolver } from "./vercel-skills.js";
 export const defaultSkillNameResolvers: readonly SkillNameResolver[] = [
   localSkillsDirectoryResolver,
   cwdSkillDirectoryResolver,
+  projectAgentSkillResolver,
   vercelSkillsResolver,
 ];
 
@@ -29,6 +34,6 @@ export async function resolveBareSkillName(
     }
   }
   throw notFound(
-    `No skill named ${name} in the Vercel skills catalog, ./skills/${name}, or ./${name}.`,
+    `No skill named ${name} in ./skills/${name}, ./${name}, the project's agent skill folders, or the Vercel skills catalog.`,
   );
 }
