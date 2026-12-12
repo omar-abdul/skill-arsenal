@@ -65,6 +65,15 @@ async function skill(description: string): Promise<string> {
   await writeFile(path.join(root, "references", "guide.md"), "complete guidance\n");
   return root;
 }
+async function namedSkill(name: string, description: string): Promise<string> {
+  const root = path.join(await tempDir(), `${name} source`);
+  await mkdir(root);
+  await writeFile(
+    path.join(root, "SKILL.md"),
+    `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`,
+  );
+  return root;
+}
 async function setupAndPush(home: string, url: string, source: string): Promise<Runtime> {
   const { runtime } = capture(home);
   expect(await run(["node", "arsenal", "setup", "--repo", url, "--json"], runtime)).toBe(
@@ -174,7 +183,7 @@ describe("personal library pull", () => {
     await expect(git(origin.directory, "rev-parse", "refs/heads/main")).rejects.toThrow();
   });
 
-  it("refuses dirty and divergent libraries without overwriting either", async () => {
+  it("refuses hand-edited library skills and merges divergent histories", async () => {
     const remote = await bare();
     const writerHome = path.join(await tempDir(), "writer");
     const source = await skill("Original");
@@ -186,11 +195,13 @@ describe("personal library pull", () => {
     );
     expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.success);
     const localSkill = path.join(readerHome, "library", "skills", "demo", "SKILL.md");
-    await writeFile(localSkill, "my local edits\n");
+    const original = await readFile(localSkill, "utf8");
+    // Edited in place without arsenal install, so the lockfile no longer vouches for it.
+    await writeFile(localSkill, original.replace("# Demo", "# Hand edit"));
     io.out = "";
     expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.conflict);
-    expect(await readFile(localSkill, "utf8")).toBe("my local edits\n");
-    await writeFile(localSkill, await readFile(path.join(source, "SKILL.md"), "utf8"));
+    expect(await readFile(localSkill, "utf8")).toContain("# Hand edit");
+    await writeFile(localSkill, original);
     await writeFile(
       path.join(source, "SKILL.md"),
       "---\nname: demo\ndescription: Remote update\n---\n\n# Demo\n",
@@ -206,12 +217,27 @@ describe("personal library pull", () => {
     await git(library, "add", ".gitignore");
     await git(library, "config", "user.name", "Arsenal Test");
     await git(library, "config", "user.email", "test@example.com");
-    await git(library, "commit", "-m", "local divergence");
+    await git(library, "commit", "-m", "local divergence", "-m", "Arsenal-Sync: 1");
     const localRevision = await git(library, "rev-parse", "HEAD");
+    const remoteRevision = await git(remote.directory, "rev-parse", "main");
     io.out = "";
-    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.conflict);
-    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
-    expect(await git(library, "rev-parse", "HEAD")).toBe(localRevision);
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      data: { status: "merged", conflicts: [], keptLocal: [], unpublished: true },
+    });
+    expect(await readFile(localSkill, "utf8")).toContain("Remote update");
+    expect(await readFile(path.join(library, ".gitignore"), "utf8")).toBe("# personal commit\n");
+    expect(await git(library, "status", "--porcelain")).toBe("");
+    expect((await git(library, "log", "-1", "--format=%P")).split(" ")).toEqual([
+      localRevision,
+      remoteRevision,
+    ]);
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
+    ).toBe(ExitCode.success);
+    expect(await git(remote.directory, "rev-parse", "main")).toBe(
+      await git(library, "rev-parse", "HEAD"),
+    );
   });
 
   it("keeps the current library after an unavailable remote or a bad remote skill hash", async () => {
@@ -280,24 +306,197 @@ describe("personal library pull", () => {
     expect(await git(path.join(home, "library"), "remote", "get-url", "origin")).toBe(remote.url);
   });
 
-  it("refuses nonempty unpublished libraries and leaves them unchanged", async () => {
+  it("merges a library built before it was connected (unrelated histories)", async () => {
+    const remote = await bare();
+    // First machine: shared + clash + its own skill, published.
+    const first = path.join(await tempDir(), "wsl home");
+    const { runtime: wsl } = capture(first);
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], wsl)).toBe(
+      ExitCode.success,
+    );
+    await git(path.join(first, "library"), "config", "user.name", "Arsenal Test");
+    await git(path.join(first, "library"), "config", "user.email", "test@example.com");
+    for (const [name, text] of [
+      ["shared", "Same everywhere"],
+      ["clash", "First flavour"],
+      ["first-only", "Only on the first machine"],
+    ] as const) {
+      expect(
+        await run(["node", "arsenal", "install", await namedSkill(name, text), "--json"], wsl),
+      ).toBe(ExitCode.success);
+    }
+    expect(await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], wsl)).toBe(
+      ExitCode.success,
+    );
+    // Second machine: filled independently, never pulled, then pointed at the same remote.
+    const second = path.join(await tempDir(), "windows home");
+    const { runtime, io } = capture(second);
+    for (const [name, text] of [
+      ["shared", "Same everywhere"],
+      ["clash", "Second flavour"],
+      ["second-only", "Only on the second machine"],
+    ] as const) {
+      expect(
+        await run(["node", "arsenal", "install", await namedSkill(name, text), "--json"], runtime),
+      ).toBe(ExitCode.success);
+    }
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    const library = path.join(second, "library");
+    await git(library, "config", "user.name", "Arsenal Test");
+    await git(library, "config", "user.email", "test@example.com");
+    const clash = path.join(library, "skills", "clash", "SKILL.md");
+
+    io.out = "";
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.conflict);
+    const refused = JSON.parse(io.out) as { error: { message: string } };
+    expect(refused.error.message).toContain("clash");
+    expect(refused.error.message).toContain("--prefer");
+    expect(refused.error.message).not.toContain("shared");
+    expect(await readFile(clash, "utf8")).toContain("Second flavour");
+    await expect(access(path.join(library, "skills", "first-only"))).rejects.toThrow();
+
+    io.out = "";
+    expect(await run(["node", "arsenal", "pull", "--prefer", "remote", "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(JSON.parse(io.out)).toMatchObject({
+      data: {
+        status: "merged",
+        skills: 4,
+        conflicts: ["clash"],
+        keptLocal: ["second-only"],
+        unpublished: true,
+      },
+    });
+    expect(await readFile(clash, "utf8")).toContain("First flavour");
+    expect(await readdir(path.join(library, "skills"))).toEqual(
+      expect.arrayContaining(["clash", "first-only", "second-only", "shared"]),
+    );
+    // The local-only skill was never published, so it stays uncommitted for push to review.
+    expect(await git(library, "status", "--porcelain", "--untracked-files=all")).toContain(
+      "second-only",
+    );
+
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--json"], runtime)).toBe(ExitCode.success);
+    const preview = JSON.parse(io.out) as { data: { changes: string[] } };
+    expect(preview.data.changes).toContain("skills/second-only/SKILL.md");
+    expect(preview.data.changes).not.toContain("skills/clash/SKILL.md");
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
+    ).toBe(ExitCode.success);
+
+    io.out = "";
+    const { runtime: wslReader, io: wslIo } = capture(first);
+    expect(await run(["node", "arsenal", "pull", "--json"], wslReader)).toBe(ExitCode.success);
+    expect(JSON.parse(wslIo.out)).toMatchObject({ data: { status: "updated", skills: 4 } });
+    expect(await readdir(path.join(first, "library", "skills"))).toContain("second-only");
+  });
+
+  it("keeps local work and shows it to push after pulling an unrelated, committed library", async () => {
     const remote = await bare();
     await setupAndPush(path.join(await tempDir(), "writer"), remote.url, await skill("Remote"));
     const home = path.join(await tempDir(), "reader");
     const { runtime, io } = capture(home);
-    const localSource = await skill("Local");
     expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
       ExitCode.success,
     );
-    expect(await run(["node", "arsenal", "install", localSource, "--json"], runtime)).toBe(
+    const library = path.join(home, "library");
+    await git(library, "config", "user.name", "Arsenal Test");
+    await git(library, "config", "user.email", "test@example.com");
+    expect(
+      await run(
+        ["node", "arsenal", "install", await namedSkill("mine", "Local"), "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    // A push that commits locally but is rejected leaves an unrelated local history.
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
+    ).toBe(ExitCode.conflict);
+    const localRevision = await git(library, "rev-parse", "HEAD");
+    io.out = "";
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      data: { status: "merged", keptLocal: ["mine"], skills: 2 },
+    });
+    expect(await git(library, "log", "-1", "--format=%P")).toContain(localRevision);
+    // The merge commit is local only; the preview compares with the remote, not HEAD.
+    io.out = "";
+    expect(await run(["node", "arsenal", "push", "--json"], runtime)).toBe(ExitCode.success);
+    expect((JSON.parse(io.out) as { data: { changes: string[] } }).data.changes).toContain(
+      "skills/mine/SKILL.md",
+    );
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], runtime),
+    ).toBe(ExitCode.success);
+  });
+
+  it("fast-forwards under uncommitted local installs without committing them", async () => {
+    const remote = await bare();
+    const source = await skill("Original");
+    const writer = await setupAndPush(path.join(await tempDir(), "writer"), remote.url, source);
+    const home = path.join(await tempDir(), "reader");
+    const { runtime, io } = capture(home);
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
       ExitCode.success,
     );
-    io.out = "";
-    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.conflict);
-    expect(JSON.parse(io.out)).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.success);
     expect(
-      await readFile(path.join(home, "library", "skills", "demo", "SKILL.md"), "utf8"),
-    ).toContain("Local");
+      await run(
+        ["node", "arsenal", "install", await namedSkill("mine", "Local"), "--json"],
+        runtime,
+      ),
+    ).toBe(ExitCode.success);
+    await writeFile(
+      path.join(source, "SKILL.md"),
+      "---\nname: demo\ndescription: Remote update\n---\n\n# Demo\n",
+    );
+    expect(await run(["node", "arsenal", "install", source, "--replace", "--json"], writer)).toBe(
+      ExitCode.success,
+    );
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], writer),
+    ).toBe(ExitCode.success);
+    io.out = "";
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({
+      data: { status: "merged", keptLocal: ["mine"], unpublished: true },
+    });
+    const library = path.join(home, "library");
+    expect(await git(library, "rev-parse", "HEAD")).toBe(
+      await git(remote.directory, "rev-parse", "main"),
+    );
+    expect(await readFile(path.join(library, "skills", "demo", "SKILL.md"), "utf8")).toContain(
+      "Remote update",
+    );
+    expect(await git(library, "status", "--porcelain", "--untracked-files=all")).toContain(
+      "skills/mine/SKILL.md",
+    );
+  });
+
+  it("restores a published library that has no skills", async () => {
+    const remote = await bare();
+    const writerHome = path.join(await tempDir(), "writer");
+    const { runtime: writer } = capture(writerHome);
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], writer)).toBe(
+      ExitCode.success,
+    );
+    await git(path.join(writerHome, "library"), "config", "user.name", "Arsenal Test");
+    await git(path.join(writerHome, "library"), "config", "user.email", "test@example.com");
+    expect(
+      await run(["node", "arsenal", "push", "--approve-redistribution", "--json"], writer),
+    ).toBe(ExitCode.success);
+    const { runtime, io } = capture(path.join(await tempDir(), "reader"));
+    expect(await run(["node", "arsenal", "setup", "--repo", remote.url, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect(await run(["node", "arsenal", "pull", "--json"], runtime)).toBe(ExitCode.success);
+    expect(JSON.parse(io.out.split("\n").filter(Boolean).at(-1) ?? "")).toMatchObject({
+      data: { status: "restored", skills: 0 },
+    });
   });
 
   it("rejects attribute files before checking out a remote tree", async () => {

@@ -159,7 +159,17 @@ export async function pushLibrary(input: {
         }
         hasHead = false;
       }
+      // Review against what the remote last had, not just HEAD: a pull may have merged local
+      // skills into a commit that has never been uploaded, and those must appear here too.
+      const tracking = `refs/remotes/${remote}/${branch}`;
+      let baseline: string[] = [];
+      try {
+        baseline = [(await git(["rev-parse", "--verify", "--quiet", tracking])).trim()];
+      } catch {
+        // Never synced with this remote: compare with HEAD (or nothing on an unborn branch).
+      }
       let changes: string[];
+      let pending: boolean;
       let diff: string;
       try {
         // Respect ignore rules. Missing ignored files fail index verification.
@@ -168,9 +178,13 @@ export async function pushLibrary(input: {
         await verifyStagedLibrary(layout, stagedSkills, git, {
           registryMayBeMissing: !input.approve,
         });
-        changes = (await git(["diff", "--cached", "--name-only", "-z"]))
+        changes = (await git(["diff", "--cached", "--name-only", "-z", ...baseline]))
           .split("\0")
           .filter(Boolean);
+        pending =
+          baseline.length === 0
+            ? changes.length > 0
+            : (await git(["diff", "--cached", "--name-only", "-z"])).length > 0;
         diff =
           changes.length === 0
             ? ""
@@ -180,6 +194,7 @@ export async function pushLibrary(input: {
                 "--no-ext-diff",
                 "--no-color",
                 ...(input.fullDiff === true ? [] : ["--stat=200"]),
+                ...baseline,
                 "--",
                 ...publishedPaths,
               ]);
@@ -203,7 +218,7 @@ export async function pushLibrary(input: {
             );
           }
         }
-        if (changes.length > 0) {
+        if (pending) {
           await git(["commit", "-m", "Sync personal skill library", "-m", "Arsenal-Sync: 1"]);
         }
       } catch (error: unknown) {
@@ -220,11 +235,12 @@ export async function pushLibrary(input: {
           /failed to push some refs|non-fast-forward/i.test(error.message)
         ) {
           throw conflict(
-            `Remote ${remote} rejected the push. Reconcile the histories before retrying.`,
+            `Remote ${remote} has changes this library does not. Your commit is kept locally; run arsenal pull${remote === "origin" ? "" : ` ${remote}`} to merge them, then push again.`,
           );
         }
         throw error;
       }
+      await git(["update-ref", tracking, revision]);
       return { remote, status: "pushed", revision, changes, diff, catalogCurrent };
     } finally {
       await rm(hooksPath, { recursive: true, force: true });

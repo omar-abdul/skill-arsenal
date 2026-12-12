@@ -1,19 +1,17 @@
-import {
-  cp,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { conflict, invalidArguments, isNodeError, rejected } from "../domain/errors.js";
-import { registrySchema, sourcesFileSchema } from "../domain/schemas.js";
+import type { z } from "zod";
+import { conflict, invalidArguments, rejected } from "../domain/errors.js";
+import { mergeKeyed, type MergeSide } from "../domain/library-merge.js";
+import {
+  libraryLockSchema,
+  registrySchema,
+  sourcesFileSchema,
+  type LibraryLock,
+  type LibrarySkillRecord,
+} from "../domain/schemas.js";
 import { assertSkillId } from "../domain/skill-id.js";
 import { runGit } from "../git/exec.js";
 import { assertGitRef, gitCloneUrl } from "../git/source.js";
@@ -23,7 +21,7 @@ import { verifyStagedLibrary } from "../library/staged-sync.js";
 import { validateLibraryForSync } from "../library/validate-sync.js";
 import { assertPortableRelative } from "../security/paths.js";
 import { libraryLayout, type LibraryLayout } from "../storage/home.js";
-import { readJsonSchema } from "../storage/json.js";
+import { readJsonSchema, writeJsonAtomic } from "../storage/json.js";
 import { withLock } from "../storage/lock.js";
 import { publishPulledLibrary, recoverPendingPull } from "../storage/pull-transaction.js";
 import { assertRemoteName } from "./setup-library.js";
@@ -32,6 +30,13 @@ const queryTimeoutMs = 30_000;
 const cloneTimeoutMs = 300_000;
 const maxSyncBytes = 100 * 1024 * 1024;
 const maxSyncFiles = 10_000;
+const publishedPaths = [
+  ".gitignore",
+  "library.lock.json",
+  "registry.json",
+  "sources.json",
+  "skills",
+];
 
 function gitAt(root: string, hooks: string, attributes: string) {
   return (args: string[], timeoutMs = queryTimeoutMs): Promise<string> =>
@@ -49,6 +54,8 @@ function gitAt(root: string, hooks: string, attributes: string) {
         "protocol.ext.allow=never",
         "-c",
         "protocol.file.allow=always",
+        "-c",
+        "commit.gpgsign=false",
         "-C",
         root,
         ...args,
@@ -138,12 +145,26 @@ async function validateCatalog(
   return skills;
 }
 
-export async function pullLibrary(input: { home: string; remote?: string }): Promise<{
+export type PullResult = {
   remote: string;
-  status: "restored" | "updated" | "unchanged";
+  /** merged: local work was kept alongside the remote and still needs arsenal push. */
+  status: "restored" | "updated" | "unchanged" | "merged";
   revision: string;
   skills: number;
-}> {
+  /** Skills whose local version differs from the remote and was kept. */
+  keptLocal: string[];
+  /** Entries both sides changed, settled by --prefer. */
+  conflicts: string[];
+  /** True when the library holds changes the remote does not have yet. */
+  unpublished: boolean;
+};
+
+export async function pullLibrary(input: {
+  home: string;
+  remote?: string;
+  /** Which side wins entries both sides changed; without it such entries fail the pull. */
+  prefer?: MergeSide;
+}): Promise<PullResult> {
   const remote = assertRemoteName(input.remote ?? "origin");
   const layout = libraryLayout(input.home);
   return withLock(layout.libraryLockPath, async () => {
@@ -204,39 +225,12 @@ export async function pullLibrary(input: { home: string; remote?: string }): Pro
           throw error;
         hasHead = false;
       }
-      const dirty = await local(["status", "--porcelain", "-z", "--untracked-files=all"]);
-      if (hasHead) {
-        if (dirty.length > 0)
-          throw conflict("The library has local changes. Commit or reconcile them before pulling.");
-        await validateCatalog(layout);
-      } else {
-        if ((await local(["ls-files", "-z"])).length > 0)
-          throw conflict("The library has staged files; refuse to replace it.");
-        const currentSkills = await validateLibraryForSync(layout);
-        try {
-          await lstat(layout.registryPath);
-          await validateCatalog(layout);
-        } catch (error: unknown) {
-          if (!isNodeError(error, "ENOENT")) throw error;
-        }
-        const lock = await readLibraryLock(layout);
-        const sources = await readJsonSchema(layout.sourcesPath, sourcesFileSchema);
-        const scaffold =
-          currentSkills.length === 0 &&
-          Object.keys(lock.skills).length === 0 &&
-          sources.sources.length === 0 &&
-          (await readdir(layout.skillsRoot)).length === 0 &&
-          (await readFile(layout.lockfilePath, "utf8")) ===
-            `${JSON.stringify(emptyLibraryLock(), null, 2)}\n` &&
-          (await readFile(layout.sourcesPath, "utf8")) ===
-            `${JSON.stringify({ schemaVersion: 1, sources: [] }, null, 2)}\n` &&
-          (await readFile(layout.gitignorePath, "utf8")) === libraryGitignore;
-        if (!scaffold) {
-          throw conflict(
-            "The library is not an empty setup scaffold. Reconcile it before restoring from Git.",
-          );
-        }
-      }
+      const dirty =
+        (await local(["status", "--porcelain", "-z", "--untracked-files=all"])).length > 0;
+      // The live library is the local side of any reconciliation, so it must be valid as it
+      // stands. A clean committed library must also carry a current catalog.
+      const localSkills = await validateLibraryForSync(layout);
+      if (hasHead && !dirty) await validateCatalog(layout);
       const candidate = path.join(workspace, "candidate");
       await runGit(
         [
@@ -272,27 +266,16 @@ export async function pullLibrary(input: { home: string; remote?: string }): Pro
       await preflightTree(staged);
       await staged(["checkout", "--force", "HEAD", "--"], cloneTimeoutMs);
       const stagedLayout = candidateLayout(layout, candidate);
-      const skills = await validateCatalog(stagedLayout);
-      await verifyStagedLibrary(stagedLayout, skills, staged);
+      // Git does not record empty directories, so a library without skills has no skills/.
+      await mkdir(stagedLayout.skillsRoot, { recursive: true });
+      const remoteSkills = await validateCatalog(stagedLayout);
+      await verifyStagedLibrary(stagedLayout, remoteSkills, staged);
       const revision = (await staged(["rev-parse", "HEAD"])).trim();
       if (localFormat !== (await staged(["rev-parse", "--show-object-format"])).trim()) {
         throw rejected("Remote and local repositories use different Git object formats.");
       }
-      if (hasHead) {
-        if (revision === oldRevision) {
-          await writeLibraryIndex(layout, skills);
-          return { remote, status: "unchanged", revision, skills: skills.length };
-        }
-        try {
-          await staged(["merge-base", "--is-ancestor", oldRevision, "HEAD"]);
-        } catch {
-          throw conflict(
-            "Library histories diverged. Pull requires a fast-forward; reconcile manually.",
-          );
-        }
-      }
-      // Import validated history without advancing the live branch. A copy of the original
-      // Git directory retains other branches, tags, stashes, and machine-local configuration.
+      const tracking = `refs/remotes/${remote}/${branch}`;
+      // Import validated history as objects only; the live branch moves at publish time.
       await local(
         [
           "fetch",
@@ -304,25 +287,240 @@ export async function pullLibrary(input: { home: string; remote?: string }): Pro
         ],
         cloneTimeoutMs,
       );
+      const base = hasHead ? await mergeBase(local, oldRevision, revision) : undefined;
+      if (hasHead && base === revision) {
+        // The remote has nothing this library lacks; local work stays as it is.
+        await local(["update-ref", tracking, revision]);
+        await writeLibraryIndex(layout, localSkills);
+        return {
+          remote,
+          status: "unchanged",
+          revision: oldRevision,
+          skills: localSkills.length,
+          keptLocal: [],
+          conflicts: [],
+          unpublished: oldRevision !== revision || dirty,
+        };
+      }
+
+      const baseState = base === undefined ? emptyState() : await committedState(local, base);
+      const localState = await liveState(layout);
+      const remoteState = await liveState(stagedLayout);
+      const skillMerge = mergeKeyed({
+        base: baseState.skills,
+        local: localState.skills,
+        remote: remoteState.skills,
+        prefer: input.prefer,
+      });
+      const sourceMerge = mergeKeyed({
+        base: baseState.sources,
+        local: localState.sources,
+        remote: remoteState.sources,
+        prefer: input.prefer,
+      });
+      const ignoreMerge = mergeKeyed({
+        base: baseState.gitignore,
+        local: localState.gitignore,
+        remote: remoteState.gitignore,
+        prefer: input.prefer,
+      });
+      const conflicts = [
+        ...skillMerge.conflicts,
+        ...sourceMerge.conflicts.map((id) => `source ${id}`),
+        ...ignoreMerge.conflicts,
+      ];
+      if (conflicts.length > 0 && input.prefer === undefined) {
+        throw conflict(
+          `This library and ${remote} both changed ${conflicts.join(", ")}. Nothing was changed. ` +
+            `Rerun with arsenal pull --prefer local to keep this machine's versions, or --prefer remote to take ${remote}'s.`,
+        );
+      }
+
+      // Build the merged tree on top of the validated remote checkout.
+      const keptLocal: string[] = [];
+      for (const id of new Set([...skillMerge.merged.keys(), ...remoteState.skills.keys()])) {
+        const chosen = skillMerge.merged.get(id);
+        if (isDeepStrictEqual(chosen, remoteState.skills.get(id))) continue;
+        const target = path.join(stagedLayout.skillsRoot, id);
+        await rm(target, { recursive: true, force: true });
+        if (chosen !== undefined) {
+          await cp(path.join(layout.skillsRoot, id), target, {
+            recursive: true,
+            errorOnExist: true,
+            force: false,
+          });
+          keptLocal.push(id);
+        }
+      }
+      const mergedLock: LibraryLock = {
+        schemaVersion: 1,
+        skills: Object.fromEntries(skillMerge.merged),
+      };
+      if (!isDeepStrictEqual(mergedLock.skills, Object.fromEntries(remoteState.skills))) {
+        await writeJsonAtomic(stagedLayout.lockfilePath, mergedLock);
+      }
+      if (!isDeepStrictEqual(sourceMerge.merged, remoteState.sources)) {
+        await writeJsonAtomic(stagedLayout.sourcesPath, {
+          schemaVersion: 1,
+          sources: [...sourceMerge.merged.values()],
+        });
+      }
+      const mergedIgnore = ignoreMerge.merged.get(".gitignore") ?? libraryGitignore;
+      if (mergedIgnore !== remoteState.gitignore.get(".gitignore")) {
+        await writeFile(stagedLayout.gitignorePath, mergedIgnore, "utf8");
+      }
+      const mergedSkills = await validateLibraryForSync(stagedLayout);
+      const registry = personalRegistry(mergedSkills);
+      if (
+        !isDeepStrictEqual(
+          await readJsonSchema(stagedLayout.registryPath, registrySchema),
+          registry,
+        )
+      ) {
+        await writeJsonAtomic(stagedLayout.registryPath, registry);
+      }
+      const skills = await validateCatalog(stagedLayout);
+
+      // Carry the local Git directory over so other branches, tags, stashes, and
+      // machine-local configuration survive the swap.
       await rm(path.join(candidate, ".git"), { recursive: true });
       await cp(path.join(layout.libraryRoot, ".git"), path.join(candidate, ".git"), {
         recursive: true,
       });
       const restored = gitAt(candidate, hooks, attributes);
+      await restored(["read-tree", "--empty"]);
+      await restored(["add", "-A", "--", ...publishedPaths]);
+      await verifyStagedLibrary(stagedLayout, skills, restored);
+      const tree = (await restored(["write-tree"])).trim();
+      const remoteTree = (await restored(["rev-parse", `${revision}^{tree}`])).trim();
+      // Local commits the remote lacks need a merge commit so the next push fast-forwards.
+      // Otherwise the branch moves to the remote revision and any kept local work stays
+      // uncommitted, exactly as it was before the pull, for push to preview.
+      const localCommits = hasHead && base !== oldRevision;
+      let head = revision;
+      if (localCommits) {
+        head = (
+          await restored([
+            "commit-tree",
+            tree,
+            "-p",
+            oldRevision,
+            "-p",
+            revision,
+            "-m",
+            `Merge personal skill library from ${remote}`,
+            "-m",
+            "Arsenal-Sync: 1",
+          ])
+        ).trim();
+      } else {
+        await restored(["read-tree", revision]);
+      }
       await restored([
         "update-ref",
         `refs/heads/${branch}`,
-        revision,
+        head,
         ...(hasHead ? [oldRevision] : []),
       ]);
-      await restored(["read-tree", revision]);
-      await verifyStagedLibrary(stagedLayout, skills, restored);
+      await restored(["update-ref", tracking, revision]);
       await publishPulledLibrary(layout, candidate, async () => {
         await writeLibraryIndex(layout, skills);
       });
-      return { remote, status: hasHead ? "updated" : "restored", revision, skills: skills.length };
+      const merged = localCommits || tree !== remoteTree;
+      return {
+        remote,
+        status: merged ? "merged" : hasHead ? "updated" : "restored",
+        revision: head,
+        skills: skills.length,
+        keptLocal,
+        conflicts,
+        unpublished: merged,
+      };
     } finally {
       await rm(workspace, { recursive: true, force: true });
     }
   });
+}
+
+type SourcesFile = z.infer<typeof sourcesFileSchema>;
+type SourceRecord = SourcesFile["sources"][number];
+
+type SyncState = {
+  skills: Map<string, LibrarySkillRecord>;
+  sources: Map<string, SourceRecord>;
+  gitignore: Map<string, string>;
+};
+
+function emptyState(): SyncState {
+  return { skills: new Map(), sources: new Map(), gitignore: new Map() };
+}
+
+function toState(
+  lock: LibraryLock,
+  sources: SourcesFile,
+  gitignore: string | undefined,
+): SyncState {
+  return {
+    skills: new Map(Object.entries(lock.skills)),
+    sources: new Map(sources.sources.map((source) => [source.id, source])),
+    gitignore: new Map(gitignore === undefined ? [] : [[".gitignore", gitignore]]),
+  };
+}
+
+async function liveState(layout: LibraryLayout): Promise<SyncState> {
+  return toState(
+    await readLibraryLock(layout),
+    await readJsonSchema(layout.sourcesPath, sourcesFileSchema),
+    await readFile(layout.gitignorePath, "utf8"),
+  );
+}
+
+/**
+ * The common ancestor only decides which side changed an entry; it is never materialized.
+ * Unreadable base metadata degrades to an empty base, which keeps every entry from both
+ * sides and turns differing ones into conflicts rather than silent deletions.
+ */
+async function committedState(
+  git: (args: string[]) => Promise<string>,
+  revision: string,
+): Promise<SyncState> {
+  async function show(file: string): Promise<string | undefined> {
+    try {
+      return await git(["show", `${revision}:${file}`]);
+    } catch {
+      return undefined;
+    }
+  }
+  function parse<T>(text: string | undefined, schema: z.ZodType<T>): T | undefined {
+    if (text === undefined) return undefined;
+    try {
+      const parsed = schema.safeParse(JSON.parse(text));
+      return parsed.success ? parsed.data : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return toState(
+    parse(await show("library.lock.json"), libraryLockSchema) ?? emptyLibraryLock(),
+    parse(await show("sources.json"), sourcesFileSchema) ?? { schemaVersion: 1, sources: [] },
+    await show(".gitignore"),
+  );
+}
+
+async function mergeBase(
+  git: (args: string[]) => Promise<string>,
+  left: string,
+  right: string,
+): Promise<string | undefined> {
+  try {
+    return (await git(["merge-base", left, right])).trim();
+  } catch (error: unknown) {
+    // merge-base exits 1 for unrelated histories. Confirm both commits exist so any
+    // other failure still surfaces.
+    await git(["rev-parse", "--verify", "--quiet", `${left}^{commit}`]);
+    await git(["rev-parse", "--verify", "--quiet", `${right}^{commit}`]).catch(() => {
+      throw error;
+    });
+    return undefined;
+  }
 }

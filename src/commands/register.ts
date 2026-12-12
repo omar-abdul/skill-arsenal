@@ -127,20 +127,38 @@ export function registerCommands(program: Command, runtime: Runtime): void {
 
   program
     .command("pull")
-    .description("Restore or fast-forward the personal library from a Git remote")
+    .description(
+      "Restore, fast-forward, or merge the personal library from a Git remote, keeping local skills",
+    )
     .argument("[remote]", "Configured remote (default: origin)")
-    .action(async (remote: string | undefined) => {
+    .option(
+      "--prefer <side>",
+      "Settle skills both sides changed differently: local (keep this machine's) or remote",
+    )
+    .action(async (remote: string | undefined, options: { prefer?: string }) => {
       const { json } = globals();
       await executeCommand(runtime, json, async () => {
+        const prefer = options.prefer;
+        if (prefer !== undefined && prefer !== "local" && prefer !== "remote") {
+          throw invalidArguments("--prefer must be local or remote.");
+        }
         const result = await pullLibrary({
           home: resolveArsenalHome(runtime.env, runtime.cwd),
           ...(remote === undefined ? {} : { remote }),
+          ...(prefer === undefined ? {} : { prefer }),
         });
-        return {
-          human: `${result.status} library from ${result.remote} (${result.revision}).\n`,
-          warnings: [],
-          data: result,
-        };
+        let human = `${result.status} library from ${result.remote} (${result.revision}).\n`;
+        if (result.conflicts.length > 0) {
+          human += `Kept the ${prefer ?? "local"} version of: ${result.conflicts.join(", ")}.\n`;
+        }
+        const kept = result.keptLocal.filter((id) => !result.conflicts.includes(id));
+        if (kept.length > 0) {
+          human += `Kept this machine's changes to: ${kept.join(", ")}.\n`;
+        }
+        if (result.unpublished) {
+          human += `Run arsenal push ${result.remote === "origin" ? "" : `${result.remote} `}to review and publish local changes.\n`;
+        }
+        return { human, warnings: [], data: result };
       });
     });
 

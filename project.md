@@ -155,7 +155,7 @@ functionality.
 | `arsenal update --global [name]`          | Fetch upstream revisions into global inventory               |
 | `arsenal reindex`                         | Rebuild generated local catalog                              |
 | `arsenal push`                            | Commit approved library changes and push personal Git remote |
-| `arsenal pull`                            | Retrieve personal library changes safely                     |
+| `arsenal pull`                            | Retrieve and merge personal library changes safely           |
 | `arsenal status`                          | Show library, project and sync state                         |
 | `arsenal doctor`                          | Diagnose Git, paths, adapters and configuration              |
 | `arsenal source add <name> <url>`         | Register a named source catalog                              |
@@ -707,15 +707,32 @@ SSH agent or credential helper. Do not store tokens in URLs, config or logs.
 `push` defaults to a no-commit, no-upload diff preview. Explicit
 `--approve-redistribution` authorizes committing the validated, allowlisted library
 paths and pushing normally, after the developer has reviewed sharing rights.
-`pull` checks for local changes and uses fast-forward-only
-integration by default. It clones into temporary storage without checkout,
-preflights Git tree paths and sizes, checks out and validates the candidate's
-lockfile, catalog and files, then replaces the library under a recoverable
-transaction marker while retaining local refs and machine configuration.
-Divergence returns a conflict with instructions for manual merge; never
-force-push or hard-reset. A new machine restores over an untouched setup
-scaffold; an existing nonempty unpublished directory requires explicit migration
-or reconciliation. Validate pulled content before making it available to agents. If
+`push` previews against the remote's last-known revision (recorded by pull and
+push), not only HEAD, so content merged into an unpublished local commit is still
+reviewed before upload.
+
+`pull` integrates the remote with the live library, including uncommitted changes
+and libraries filled in before they were connected to a remote. It clones into
+temporary storage without checkout, preflights Git tree paths and sizes, checks
+out and validates the candidate's lockfile, catalog and files, then replaces the
+library under a recoverable transaction marker while retaining local refs and
+machine configuration. The local library must itself be valid: a skill edited in
+place without `install` is a conflict, never merged.
+
+When the remote is not simply ahead, pull reconciles per entry rather than per
+text line: a three-way comparison of skills (by ID, using their lockfile records),
+sources (by ID) and `.gitignore` against the Git merge-base. An entry only one
+side changed takes that side; identical changes agree. Without a merge-base
+(unrelated histories, such as two machines that each built a library before
+sharing a remote) the base is empty, so every entry from both sides is kept and
+only same-ID, different-content entries conflict. Conflicts fail the pull with
+nothing changed and name the entries; `--prefer local|remote` settles all of them
+explicitly. `registry.json` is regenerated, never merged. If the local branch has
+commits the remote lacks, pull records a two-parent Arsenal merge commit so the
+next push fast-forwards; otherwise the branch moves to the remote revision and
+kept local work stays uncommitted for push to preview. Pull never uploads, and
+neither command force-pushes or hard-resets. Validate pulled content before
+making it available to agents. If
 push fails after local commit, retain the commit and report that it has not been
 uploaded.
 
