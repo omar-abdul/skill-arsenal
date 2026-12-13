@@ -4,6 +4,14 @@ Arsenal keeps a personal library of agent skills on your machine and copies the 
 
 The CLI executable is `arsenal`; no global installation is required.
 
+## Why Arsenal
+
+- **One library, every machine.** Back your library with a Git repository you own and use it from your laptop, desktop, WSL and native Windows alike. `arsenal pull` merges skill by skill: skills added on different machines are combined automatically, even when each machine built its library before they shared a remote. Only a skill changed differently on both sides needs a decision (`--prefer local` or `--prefer remote`). You never run Git inside the library yourself.
+- **Projects get copies, not links.** `arsenal get` puts self-contained skill folders into the project, so collaborators and CI use them without installing Arsenal. Updating your library never silently changes a project's copy.
+- **Works across agents.** Skills are plain folders in `.agents/skills` or `.claude/skills`, not tied to one agent's plugin format.
+- **Works alongside skill catalogs.** Find skills with [Vercel Skills](https://skills.sh) or any Git repository, then keep the ones you rely on in Arsenal.
+- **Careful by default.** Downloaded skills are validated before they reach your library or a project, and their scripts are never run automatically. Publishing always starts with a preview, and nothing is ever force-pushed.
+
 ## Run with npx
 
 Install Node.js 22 or newer, then run the latest published release without installing it globally. Keep `@latest`: without it, npx can keep reusing an older copy from its cache.
