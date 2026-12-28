@@ -43,6 +43,25 @@ async function readRegularFile(filePath: string): Promise<Buffer> {
   }
 }
 
+/**
+ * Sibling names that differ only by case or Unicode normalization name one file on macOS and
+ * Windows, so copying them would silently merge or overwrite content.
+ */
+function assertNoCollidingNames(names: readonly string[], prefix: string): void {
+  const seen = new Map<string, string>();
+  for (const name of names) {
+    const key = name.normalize("NFC").toLowerCase();
+    const previous = seen.get(key);
+    if (previous !== undefined) {
+      const where = prefix.length === 0 ? "" : ` in ${prefix}`;
+      throw rejected(
+        `Skill paths "${previous}" and "${name}"${where} collide on case-insensitive filesystems.`,
+      );
+    }
+    seen.set(key, name);
+  }
+}
+
 export async function readSkillTree(root: string): Promise<SkillFile[]> {
   const files: SkillFile[] = [];
   let totalBytes = 0;
@@ -52,6 +71,12 @@ export async function readSkillTree(root: string): Promise<SkillFile[]> {
       throw rejected(`Skill tree is deeper than ${skillLimits.maxDepth} levels.`);
     }
     const entries = await readdir(directory, { withFileTypes: true });
+    assertNoCollidingNames(
+      entries
+        .filter((entry) => entry.name !== ".git" && entry.name !== "node_modules")
+        .map((entry) => entry.name),
+      prefix,
+    );
     for (const entry of entries) {
       if (entry.name === ".git" || entry.name === "node_modules") {
         continue;
@@ -135,6 +160,12 @@ export async function readSkillTreeForInstall(
       throw rejected(`Skill tree is deeper than ${skillLimits.maxDepth} levels.`);
     }
     const entries = await readdir(directory, { withFileTypes: true });
+    assertNoCollidingNames(
+      entries
+        .filter((entry) => entry.name !== ".git" && entry.name !== "node_modules")
+        .map((entry) => entry.name),
+      prefix,
+    );
     for (const entry of entries) {
       if (entry.name === ".git" || entry.name === "node_modules") {
         continue;
