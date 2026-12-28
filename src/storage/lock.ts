@@ -1,18 +1,45 @@
+import { randomBytes } from "node:crypto";
 import { open, mkdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { conflict, isNodeError } from "../domain/errors.js";
 
 const staleLockMs = 5 * 60 * 1000;
 
-async function lockIsStale(lockPath: string): Promise<boolean> {
+/**
+ * The lock's stamp when the lock is stale, or null while it is held. A live holder refreshes the
+ * mtime every minute, so an old mtime means the holder is gone.
+ */
+async function staleStamp(lockPath: string): Promise<string | null> {
   try {
     const info = await stat(lockPath);
-    return Date.now() - info.mtimeMs > staleLockMs;
+    if (Date.now() - info.mtimeMs <= staleLockMs) {
+      return null;
+    }
+    return await readFile(lockPath, "utf8");
   } catch (error: unknown) {
     if (isNodeError(error, "ENOENT")) {
-      return true;
+      return "";
     }
     throw error;
+  }
+}
+
+/**
+ * Remove a stale lock only if it still carries the stamp judged stale. Two processes can find the
+ * same stale lock; once the first replaces it with its own, the second must not delete that one.
+ */
+export async function removeStaleLock(lockPath: string, stamp: string): Promise<void> {
+  let current: string;
+  try {
+    current = await readFile(lockPath, "utf8");
+  } catch (error: unknown) {
+    if (isNodeError(error, "ENOENT")) {
+      return;
+    }
+    throw error;
+  }
+  if (current === stamp) {
+    await rm(lockPath, { force: true });
   }
 }
 
@@ -23,7 +50,10 @@ export async function withLock<T>(lockPath: string, fn: () => Promise<T>): Promi
     try {
       const handle = await open(lockPath, "wx");
       try {
-        await handle.writeFile(`${process.pid}\n${Date.now()}\n`, "utf8");
+        await handle.writeFile(
+          `${process.pid}\n${Date.now()}\n${randomBytes(8).toString("hex")}\n`,
+          "utf8",
+        );
         // Long-running Git operations must not look stale to a concurrent Arsenal process.
         const heartbeat = setInterval(() => {
           const now = new Date();
@@ -43,11 +73,11 @@ export async function withLock<T>(lockPath: string, fn: () => Promise<T>): Promi
       if (!isNodeError(error, "EEXIST")) {
         throw error;
       }
-      const stale = await lockIsStale(lockPath);
-      if (!stale || attempt === 1) {
+      const stamp = await staleStamp(lockPath);
+      if (stamp === null || attempt === 1) {
         throw conflict("Another Arsenal process holds the library lock.");
       }
-      await rm(lockPath, { force: true });
+      await removeStaleLock(lockPath, stamp);
     }
   }
   throw conflict("Another Arsenal process holds the library lock.");

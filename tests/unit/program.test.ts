@@ -58,7 +58,11 @@ describe("createProgram", () => {
   });
 
   it("answers usage errors with one JSON failure on stdout in --json mode", async () => {
-    const cases: string[][] = [["--json", "bogus"], ["--json", "search"], ["search", "--json"]];
+    const cases: string[][] = [
+      ["--json", "bogus"],
+      ["--json", "search"],
+      ["search", "--json"],
+    ];
     for (const args of cases) {
       const io = { out: "", err: "" };
       const code = await run(["node", "arsenal", ...args], {
