@@ -152,18 +152,23 @@ export async function updateProjectSkills(input: {
         const diskHash = await onDiskHash(destination);
         const source = sourceForProject(global);
         if (diskHash === null && named.length === 0) {
-          warnings.push(`Left ${id} missing. Pass the skill id to copy it again.`);
+          // A skill recorded only for other agents has nothing to refresh for this one.
+          if (target !== undefined) {
+            warnings.push(`Left ${id} missing. Pass the skill id to copy it again.`);
+          }
           continue;
         }
+        // A copy the lock does not record for this agent is unmanaged: it may be hand-written,
+        // so it is protected exactly like a locally edited copy.
+        const unmanaged = diskHash !== null && (record === undefined || target === undefined);
         const locallyEdited =
           diskHash !== null && record !== undefined && diskHash !== record.contentHash;
-        if (locallyEdited && !input.replace) {
+        if ((unmanaged || locallyEdited) && diskHash !== global.contentHash && !input.replace) {
+          const reason = unmanaged ? "is not managed by Arsenal" : "has local edits";
           if (named.length > 0) {
-            throw conflict(
-              `Project skill ${id} has local edits. Pass --replace to overwrite them.`,
-            );
+            throw conflict(`Project skill ${id} ${reason}. Pass --replace to overwrite it.`);
           }
-          warnings.push(`Left ${id} in place because the project copy has local edits.`);
+          warnings.push(`Left ${id} in place because the project copy ${reason}.`);
           plans.push({
             id,
             agent: agentId,

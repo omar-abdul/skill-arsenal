@@ -178,4 +178,44 @@ describe("project drift", () => {
     expect(await run(["node", "arsenal", "status", "--json"], runtime)).toBe(ExitCode.success);
     expect(JSON.parse(io.out)).toMatchObject({ data: { library: [], project: [] } });
   });
+
+  it("refuses to update over an unmanaged project skill without --replace", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "sveltekit");
+    await writeSkill(source, "Global");
+    const handWritten = path.join(project, ".agents", "skills", "sveltekit");
+    await writeSkill(handWritten, "Hand-written");
+    const skillFile = path.join(handWritten, "SKILL.md");
+    const { runtime, io } = capture(home, project);
+    const arsenal = async (...args: string[]): Promise<number> => {
+      io.out = "";
+      return run(["node", "arsenal", ...args, "--agent", "codex", "--json"], runtime);
+    };
+
+    expect(await arsenal("install", source)).toBe(ExitCode.success);
+    expect(await arsenal("update", "sveltekit")).toBe(ExitCode.conflict);
+    expect(JSON.parse(io.out)).toMatchObject({ error: { code: "conflict" } });
+    expect(await readFile(skillFile, "utf8")).toContain("Hand-written");
+
+    expect(await arsenal("update", "sveltekit", "--replace")).toBe(ExitCode.success);
+    expect(await readFile(skillFile, "utf8")).toContain("Global");
+  });
+
+  it("does not warn about skills recorded only for another agent", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "sveltekit");
+    await writeSkill(source, "Global");
+    const { runtime, io } = capture(home, project);
+    const arsenal = async (...args: string[]): Promise<number> => {
+      io.out = "";
+      return run(["node", "arsenal", ...args, "--json"], runtime);
+    };
+
+    expect(await arsenal("install", source)).toBe(ExitCode.success);
+    expect(await arsenal("get", "sveltekit", "--agent", "codex")).toBe(ExitCode.success);
+    expect(await arsenal("update", "--agent", "claude-code")).toBe(ExitCode.success);
+    expect(JSON.parse(io.out)).toMatchObject({ data: { results: [] }, warnings: [] });
+  });
 });
