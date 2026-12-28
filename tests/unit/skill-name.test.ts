@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ArsenalError } from "../../src/domain/errors.js";
 import { resolveBareSkillName } from "../../src/sources/resolve-name.js";
 
 const catalog = {
@@ -151,10 +150,28 @@ describe("resolveBareSkillName", () => {
       resolveBareSkillName("missing", {
         cwd,
         env: {},
+        fetch: fetchCatalog({ skills: [] }),
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("reports an unreachable catalog as a network failure, not a missing skill", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
+    await expect(
+      resolveBareSkillName("missing", {
+        cwd,
+        env: {},
         fetch: async () => {
           throw new Error("offline");
         },
       }),
-    ).rejects.toBeInstanceOf(ArsenalError);
+    ).rejects.toMatchObject({ code: "network" });
+    await expect(
+      resolveBareSkillName("missing", {
+        cwd,
+        env: {},
+        fetch: async () => new Response("busy", { status: 503 }),
+      }),
+    ).rejects.toMatchObject({ code: "network" });
   });
 });

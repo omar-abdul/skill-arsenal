@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rejected } from "../domain/errors.js";
+import { network, rejected } from "../domain/errors.js";
 import { assertSkillId } from "../domain/skill-id.js";
 import type { ResolvedSkillName, SkillNameQuery, SkillNameResolver } from "./types.js";
 
@@ -44,18 +44,30 @@ export const vercelSkillsResolver: SkillNameResolver = {
   async resolve(query: SkillNameQuery): Promise<ResolvedSkillName | null> {
     const endpoint = new URL("/api/search", `${catalogBase(query.env)}/`);
     endpoint.searchParams.set("q", query.name);
+    // Local resolvers already ran, so a failure here means the name could not be checked at all.
+    // Report it as a network failure rather than as a skill that does not exist.
     let response: Response;
     try {
       response = await query.fetch(endpoint, { signal: AbortSignal.timeout(10_000) });
     } catch {
-      return null;
+      throw network(
+        `Could not reach the skills catalog at ${endpoint.origin} to look up ${query.name}. Install from a Git URL or local folder, or retry when online.`,
+      );
     }
     if (!response.ok) {
-      return null;
+      throw network(
+        `The skills catalog at ${endpoint.origin} answered HTTP ${response.status} for ${query.name}.`,
+      );
     }
-    const parsed = searchResponseSchema.safeParse(await response.json());
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw rejected(`The skills catalog at ${endpoint.origin} returned invalid JSON.`);
+    }
+    const parsed = searchResponseSchema.safeParse(body);
     if (!parsed.success) {
-      return null;
+      throw rejected(`The skills catalog at ${endpoint.origin} returned an unexpected response.`);
     }
     const needle = query.name.toLowerCase();
     const exact = parsed.data.skills
