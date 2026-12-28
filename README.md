@@ -35,8 +35,8 @@ If you use the same 10–20 (or more) skills across projects, keep them once in 
 1. **Already using [Vercel Skills](https://skills.sh)?** Keep using it to discover and add skills to a project. From a project where you've already added skills under `.agents/skills` or `.claude/skills`, import those project copies into Arsenal in one go:
 
    ```sh
-   npx --yes skill-arsenal install --all
-   npx --yes skill-arsenal list
+   npx --yes skill-arsenal@latest install --all
+   npx --yes skill-arsenal@latest list
    ```
 
    Arsenal copies the skills into your personal library; it does not remove or change Vercel's project copies. `--all` scans those two project skill directories only. If the same skill ID appears in both, import one copy explicitly instead; if a global copy differs, review it before using `--replace`.
@@ -44,9 +44,9 @@ If you use the same 10–20 (or more) skills across projects, keep them once in 
 2. **Browsing skills.sh for new skills?** Install a skill directly into Arsenal by its catalog ID, without first adding it to a project:
 
    ```sh
-   npx --yes skill-arsenal install find-skills
+   npx --yes skill-arsenal@latest install find-skills
    # Repeat for other skill IDs you choose on skills.sh.
-   npx --yes skill-arsenal list
+   npx --yes skill-arsenal@latest list
    ```
 
    A bare ID uses an exact skills.sh match and clones the most-installed GitHub source when multiple entries match. Check the reported source; for a specific repository, use its Git URL and `--skill <id>` instead. Catalog lookup needs a network connection, but skills already in your library can be used offline.
@@ -54,8 +54,8 @@ If you use the same 10–20 (or more) skills across projects, keep them once in 
 **In the next project**, copy only what is relevant, or install Skill Finder so your agent can consult the library as it works:
 
 ```sh
-npx --yes skill-arsenal get find-skills
-npx --yes skill-arsenal init
+npx --yes skill-arsenal@latest get find-skills
+npx --yes skill-arsenal@latest init
 ```
 
 `get` makes a self-contained project copy; `init` adds Finder for later tasks, not all 20 skills. Review and commit any project skills you want teammates to share. Global library changes never silently update those project copies.
@@ -63,9 +63,9 @@ npx --yes skill-arsenal init
 **GitHub backup is optional.** The library works locally without an account or remote. To carry it to another machine, create a personal Git repository you control, then configure and explicitly publish it after reviewing what you have the right to redistribute:
 
 ```sh
-npx --yes skill-arsenal setup --repo git@github.com:you/my-skills.git
-npx --yes skill-arsenal push                         # Preview only
-npx --yes skill-arsenal push --approve-redistribution # Commit and upload after review
+npx --yes skill-arsenal@latest setup --repo git@github.com:you/my-skills.git
+npx --yes skill-arsenal@latest push                         # Preview only
+npx --yes skill-arsenal@latest push --approve-redistribution # Commit and upload after review
 ```
 
 On the other machine, run `setup --repo <same-git-url>` and `pull`. Neither publishing nor pulling changes your application projects.
@@ -87,7 +87,7 @@ npx --yes skill-arsenal@latest install ./path/to/skill
 To copy **all project skills** into the personal library, run this from the project (or pass `--project-dir`):
 
 ```sh
-npx --yes skill-arsenal install --all
+npx --yes skill-arsenal@latest install --all
 ```
 
 This scans `.agents/skills` and `.claude/skills`, not the rest of the repository. It accepts direct skill-directory symlinks, validates all discovered skills before copying, and rejects duplicate IDs. Existing global skills with different content are left alone unless you explicitly pass `--replace`. Repeating the command is safe; unchanged skills are reported as such. This does not modify project copies or push the library to Git. Use `--json --non-interactive` for automation; `--all` cannot be combined with a source, `--skill`, or `--ref`.

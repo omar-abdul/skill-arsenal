@@ -38,10 +38,10 @@ export async function discoverLocalSkills(sourceRoot: string): Promise<DiscoverL
     const resolved = await realpath(sourceRoot);
     const resolvedInfo = await lstat(resolved);
     if (!resolvedInfo.isDirectory()) {
-      throw invalidArguments("Install a local directory. Git URLs are not implemented yet.");
+      throw invalidArguments(`Source is not a directory: ${sourceRoot}`);
     }
   } else if (!rootInfo.isDirectory()) {
-    throw invalidArguments("Install a local directory. Git URLs are not implemented yet.");
+    throw invalidArguments(`Source is not a directory: ${sourceRoot}`);
   }
 
   const ownSkill = skillDocumentPath(sourceRoot);

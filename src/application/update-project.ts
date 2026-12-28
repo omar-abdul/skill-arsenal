@@ -1,13 +1,11 @@
-import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { requireAgent, type AgentId } from "../agents/adapters.js";
 import { conflict, isNodeError, notFound } from "../domain/errors.js";
 import type { LibrarySkillRecord, ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
 import { assertSkillId } from "../domain/skill-id.js";
 import { ensureLibrary, readLibraryLock } from "../library/store.js";
-import { readProjectLock, writeProjectLock } from "../project/lockfile.js";
+import { projectMutationLock, readProjectLock, writeProjectLock } from "../project/lockfile.js";
 import { sourceForProject } from "../project/source.js";
 import { assertInsideRoot, portableRelative } from "../security/paths.js";
 import { withLock } from "../storage/lock.js";
@@ -37,11 +35,6 @@ type PlannedUpdate = {
   status: UpdateStatus;
   record: ProjectSkillRecord | undefined;
 };
-
-function projectMutationLock(projectDir: string): string {
-  const digest = createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 16);
-  return path.join(tmpdir(), "arsenal-locks", digest);
-}
 
 async function onDiskHash(directory: string): Promise<string | null> {
   try {

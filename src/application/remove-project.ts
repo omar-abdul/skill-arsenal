@@ -1,12 +1,10 @@
-import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentId } from "../agents/adapters.js";
 import { conflict, invalidArguments, isNodeError, notFound } from "../domain/errors.js";
 import type { ProjectLock } from "../domain/schemas.js";
 import { assertSkillId } from "../domain/skill-id.js";
-import { readProjectLock, writeProjectLock } from "../project/lockfile.js";
+import { projectMutationLock, readProjectLock, writeProjectLock } from "../project/lockfile.js";
 import { assertInsideRoot } from "../security/paths.js";
 import { withLock } from "../storage/lock.js";
 import { removeSkillDirectory } from "../storage/remove-tree.js";
@@ -18,11 +16,6 @@ export type RemoveResult = {
   status: "removed";
   path: string;
 };
-
-function projectMutationLock(projectDir: string): string {
-  const digest = createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 16);
-  return path.join(tmpdir(), "arsenal-locks", digest);
-}
 
 async function directoryHash(directory: string): Promise<string | null> {
   try {

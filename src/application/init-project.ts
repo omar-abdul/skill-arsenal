@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { requireAgent, type AgentId } from "../agents/adapters.js";
 import { conflict, isNodeError } from "../domain/errors.js";
 import type { ProjectLock, ProjectSkillRecord } from "../domain/schemas.js";
-import { readProjectLock, writeProjectLock } from "../project/lockfile.js";
+import { projectMutationLock, readProjectLock, writeProjectLock } from "../project/lockfile.js";
 import { assertInsideRoot, portableRelative } from "../security/paths.js";
 import { hashSkillFiles } from "../storage/hash.js";
 import { withLock } from "../storage/lock.js";
@@ -13,11 +12,6 @@ import { publishSkillDirectory } from "../storage/publish.js";
 import { hashSkillTree, readSkillTree } from "../storage/skill-tree.js";
 import { syncProjectAgentsMd, type AgentsMdStatus } from "./agents-md.js";
 import { skillFinderMarkdown, type FinderRunner } from "../templates/skill-finder.js";
-
-function projectMutationLock(projectDir: string): string {
-  const digest = createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 16);
-  return path.join(tmpdir(), "arsenal-locks", digest);
-}
 
 async function pathExists(target: string): Promise<boolean> {
   try {

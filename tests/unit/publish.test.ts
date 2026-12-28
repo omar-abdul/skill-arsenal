@@ -1,3 +1,4 @@
+import type * as FsPromises from "node:fs/promises";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const volumes: string[] = [];
 
 vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const actual = await importOriginal<typeof FsPromises>();
   const volumeOf = (target: string): string | undefined =>
     volumes.find((root) => path.resolve(target).startsWith(root + path.sep));
   return {
