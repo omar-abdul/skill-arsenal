@@ -218,4 +218,63 @@ describe("project drift", () => {
     expect(await arsenal("update", "--agent", "claude-code")).toBe(ExitCode.success);
     expect(JSON.parse(io.out)).toMatchObject({ data: { results: [] }, warnings: [] });
   });
+
+  it("writes a shared folder once and records every agent that reads it", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const source = path.join(await tempDir(), "sveltekit");
+    await writeSkill(source, "Global");
+    const { runtime, io } = capture(home, project);
+    const arsenal = async (...args: string[]): Promise<number> => {
+      io.out = "";
+      return run(["node", "arsenal", ...args, "--json"], runtime);
+    };
+
+    expect(await arsenal("install", source)).toBe(ExitCode.success);
+    expect(await arsenal("get", "sveltekit", "--agent", "codex", "--agent", "pi")).toBe(
+      ExitCode.success,
+    );
+    const lock = JSON.parse(await readFile(path.join(project, "arsenal.lock.json"), "utf8")) as {
+      skills: Record<string, { targets: { agent: string; path: string }[] }>;
+    };
+    expect(lock.skills["sveltekit"]?.targets).toEqual([
+      { agent: "codex", path: ".agents/skills/sveltekit" },
+      { agent: "pi", path: ".agents/skills/sveltekit" },
+    ]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps copies written before a later target fails managed",
+    async () => {
+      const { chmod } = await import("node:fs/promises");
+      const home = await tempDir();
+      const project = await tempDir();
+      const source = path.join(await tempDir(), "sveltekit");
+      await writeSkill(source, "Global");
+      const { runtime, io } = capture(home, project);
+      const arsenal = async (...args: string[]): Promise<number> => {
+        io.out = "";
+        return run(["node", "arsenal", ...args, "--json"], runtime);
+      };
+      expect(await arsenal("install", source)).toBe(ExitCode.success);
+      const claude = path.join(project, ".claude");
+      await mkdir(claude);
+      await chmod(claude, 0o555);
+      try {
+        expect(
+          await arsenal("get", "sveltekit", "--agent", "codex", "--agent", "claude-code"),
+        ).not.toBe(ExitCode.success);
+      } finally {
+        await chmod(claude, 0o755);
+      }
+      const lock = JSON.parse(await readFile(path.join(project, "arsenal.lock.json"), "utf8")) as {
+        skills: Record<string, { targets: { agent: string }[] }>;
+      };
+      expect(lock.skills["sveltekit"]?.targets.map((target) => target.agent)).toEqual(["codex"]);
+      expect(await arsenal("status")).toBe(ExitCode.success);
+      expect(JSON.parse(io.out)).toMatchObject({
+        data: { project: [{ id: "sveltekit", agent: "codex", status: "current" }] },
+      });
+    },
+  );
 });

@@ -127,32 +127,55 @@ export async function getSkills(input: {
       }
     }
 
-    for (const item of pending) {
-      await publishSkillDirectory(layout.tmpRoot, item.target.destination, item.plan.files);
-      results.push({
-        id: item.plan.id,
-        agent: item.target.agent,
-        status: "installed",
-        path: item.target.relativePath,
-        contentHash: item.plan.contentHash,
-      });
+    // Agents that share a skill folder (codex and pi both read .agents/skills) need one write.
+    const written = new Set<string>();
+    const completed = new Set<PlannedSkill["targets"][number]>(
+      plans.flatMap((plan) =>
+        plan.targets.filter((target) => !pending.some((item) => item.target === target)),
+      ),
+    );
+    const recordCompleted = (): void => {
+      for (const plan of plans) {
+        const done = plan.targets.filter((target) => completed.has(target));
+        if (done.length === 0) continue;
+        const previous = next.skills[plan.id];
+        const kept = (previous?.targets ?? []).filter(
+          (target) => !done.some((planned) => planned.agent === target.agent),
+        );
+        next.skills[plan.id] = {
+          source: plan.source,
+          contentHash: plan.contentHash,
+          targets: [
+            ...kept,
+            ...done.map((target) => ({ agent: target.agent, path: target.relativePath })),
+          ],
+        };
+      }
+    };
+
+    try {
+      for (const item of pending) {
+        if (!written.has(item.target.destination)) {
+          await publishSkillDirectory(layout.tmpRoot, item.target.destination, item.plan.files);
+          written.add(item.target.destination);
+        }
+        completed.add(item.target);
+        results.push({
+          id: item.plan.id,
+          agent: item.target.agent,
+          status: "installed",
+          path: item.target.relativePath,
+          contentHash: item.plan.contentHash,
+        });
+      }
+    } catch (error: unknown) {
+      // Copies already written stay managed, so a retry sees them as unchanged, not unmanaged.
+      recordCompleted();
+      await writeProjectLock(input.projectDir, next);
+      throw error;
     }
 
-    for (const plan of plans) {
-      const previous = next.skills[plan.id];
-      const kept = (previous?.targets ?? []).filter(
-        (target) => !plan.targets.some((planned) => planned.agent === target.agent),
-      );
-      next.skills[plan.id] = {
-        source: plan.source,
-        contentHash: plan.contentHash,
-        targets: [
-          ...kept,
-          ...plan.targets.map((target) => ({ agent: target.agent, path: target.relativePath })),
-        ],
-      };
-    }
-
+    recordCompleted();
     await writeProjectLock(input.projectDir, next);
     return results;
   });
