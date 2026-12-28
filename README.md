@@ -195,7 +195,7 @@ pnpm dev -- --help
 
 ## Release (maintainers)
 
-From a clean `main` checkout with an `origin` remote, run `pnpm release -- patch` (or `minor` / `major`). The script checks that `origin/main` is not ahead, runs `pnpm check` and `pnpm build`, bumps `package.json` via `pnpm version`, commits the version, creates an annotated `v<version>` tag, then atomically pushes **both** `main` and the tag to `origin`. It refuses dirty trees, diverged branches, and existing tags. The push triggers the CI npm publish workflow after CI verifies the new commit; it does not publish from your machine. Make sure you intend to publish before running it. If a step fails after the version bump, inspect the local commit, tag, and working tree before retrying; the script does not roll back or force-push.
+From a clean `main` checkout with an `origin` remote, run `pnpm release -- patch` (or `minor` / `major`). The script checks that `origin/main` is not ahead, runs `pnpm check` and `pnpm build`, bumps `package.json` via `pnpm version`, commits the version, creates an annotated `v<version>` tag, then atomically pushes **both** `main` and the tag to `origin`. It refuses dirty trees, diverged branches, and existing tags. The push triggers the CI npm publish workflow once the Linux and Windows checks pass for the new commit; macOS runs the same checks alongside but does not hold up publishing, so check its result after a release. The script does not publish from your machine. Make sure you intend to publish before running it. If a step fails after the version bump, inspect the local commit, tag, and working tree before retrying; the script does not roll back or force-push.
 
 ## License
 

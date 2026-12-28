@@ -832,7 +832,9 @@ interrupted writes, concurrent processes, private credential failure. End-to-end
 tests: install packed npm tarball on Linux, macOS and Windows; include WSL and
 paths with spaces; initialize project, acquire skill, materialize it, commit and
 clone into an environment without Arsenal. The current CI matrix runs checks,
-build and packed-package smoke tests on native Linux, macOS and Windows. WSL
+build and packed-package smoke tests on native Linux, macOS and Windows. Publishing waits for Linux and
+Windows only; macOS runs alongside without gating a release, because hosted
+macOS runners are not always acquired (decided 2026-12-29). WSL
 coverage and actual agent evaluation remain separate release gates.
 
 Full manual runs, meaning a packed-tarball journey or an agent evaluation
