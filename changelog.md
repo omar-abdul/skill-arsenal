@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-28 — Review fixes: safer update, cross-volume copies, JSON usage errors
+
+`update <id>` no longer overwrites a project skill that `arsenal.lock.json` does not record: like a locally edited copy it is a conflict (exit 4) when named, and left in place with a warning otherwise; `--replace` still overwrites. `update` and `get --replace` now work when the project and `ARSENAL_HOME` are on different volumes (for example `D:` and `C:`), which failed with `EXDEV` before. Local installs no longer warn "Ignored malformed skills-lock.json" for lockfiles that do not exist, and the provenance lookup stops at the enclosing Git root or the home folder. In `--json` mode, usage errors (unknown command, missing argument, unknown option) print an `ok:false` envelope with code `invalid_arguments`. A bare-name install that cannot reach the skills catalog exits 5 (`network`) instead of reporting the skill as not found. Skills whose file or folder names differ only by case or Unicode normalization are rejected. When `get` fails part-way through several agent targets, the copies already written stay recorded in the lock; agents that share `.agents/skills` get one write. Stale-lock recovery no longer deletes a lock another process has just taken.
+
 ## 2026-12-10 — file:// installs are local copies; bare names adopt project skills
 
 A Git install from a `file://` URL is recorded as `kind: local` in the library and project lockfiles, so no machine path is persisted and `push` no longer refuses the library; an older library entry gets an actionable `push` error, and `get` never copies such a URL into a project. `install <name>` now checks the project's agent skill folders (`.agents/skills`, `.claude/skills`, …) before the skills.sh catalog, so a skill installed by `npx skills` is adopted with its edits and its `skills-lock.json` provenance instead of being fetched again; differing copies in two folders are a conflict.
