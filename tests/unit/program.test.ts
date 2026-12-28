@@ -1,5 +1,6 @@
 import { CommanderError } from "commander";
 import { describe, expect, it } from "vitest";
+import { run } from "../../src/run.js";
 import { ExitCode } from "../../src/domain/exit-codes.js";
 import { createProgram, exitCodeForCommanderError, isCommanderError } from "../../src/program.js";
 
@@ -53,6 +54,29 @@ describe("createProgram", () => {
       if (isCommanderError(error)) {
         expect(exitCodeForCommanderError(error)).toBe(ExitCode.invalid);
       }
+    }
+  });
+
+  it("answers usage errors with one JSON failure on stdout in --json mode", async () => {
+    const cases: string[][] = [["--json", "bogus"], ["--json", "search"], ["search", "--json"]];
+    for (const args of cases) {
+      const io = { out: "", err: "" };
+      const code = await run(["node", "arsenal", ...args], {
+        cwd: process.cwd(),
+        env: {},
+        stdout: (text) => {
+          io.out += text;
+        },
+        stderr: (text) => {
+          io.err += text;
+        },
+      });
+      expect(code).toBe(ExitCode.invalid);
+      expect(JSON.parse(io.out)).toMatchObject({
+        schemaVersion: 1,
+        ok: false,
+        error: { code: "invalid_arguments" },
+      });
     }
   });
 });
