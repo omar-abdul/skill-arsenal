@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { network, rejected } from "../domain/errors.js";
+import { conflict, network, rejected } from "../domain/errors.js";
 import { assertSkillId } from "../domain/skill-id.js";
 import type { ResolvedSkillName, SkillNameQuery, SkillNameResolver } from "./types.js";
 
@@ -13,6 +13,8 @@ const searchResponseSchema = z.object({
     }),
   ),
 });
+
+const maxListedCandidates = 10;
 
 const githubSourcePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -70,31 +72,51 @@ export const vercelSkillsResolver: SkillNameResolver = {
       throw rejected(`The skills catalog at ${endpoint.origin} returned an unexpected response.`);
     }
     const needle = query.name.toLowerCase();
-    const exact = parsed.data.skills
-      .filter(
-        (skill) => skill.name.toLowerCase() === needle || skill.skillId.toLowerCase() === needle,
-      )
-      .sort((left, right) => (right.installs ?? 0) - (left.installs ?? 0));
-    if (exact.length === 0) {
+    // The same skill can be listed more than once; only distinct repository + id pairs compete.
+    const candidates = new Map<string, (typeof parsed.data.skills)[number]>();
+    for (const skill of parsed.data.skills) {
+      if (skill.name.toLowerCase() !== needle && skill.skillId.toLowerCase() !== needle) {
+        continue;
+      }
+      const key = `${skill.source.toLowerCase()}\n${skill.skillId.toLowerCase()}`;
+      const previous = candidates.get(key);
+      if (previous === undefined || (skill.installs ?? 0) > (previous.installs ?? 0)) {
+        candidates.set(key, skill);
+      }
+    }
+    if (candidates.size === 0) {
       return null;
     }
-    const match = exact.find((skill) => githubSkillUrl(skill.source) !== null);
-    if (match === undefined) {
+    // Several publishers can use one name. Popularity is not provenance, so refuse to choose.
+    if (candidates.size > 1) {
+      const listed = [...candidates.values()]
+        .sort((left, right) => (right.installs ?? 0) - (left.installs ?? 0))
+        .slice(0, maxListedCandidates)
+        .map((skill) => {
+          const url = githubSkillUrl(skill.source);
+          return url === null
+            ? `  ${skill.source} (${skill.skillId})`
+            : `  arsenal install ${url} --skill ${skill.skillId}`;
+        });
+      const more =
+        candidates.size > maxListedCandidates
+          ? `\n  …and ${candidates.size - maxListedCandidates} more`
+          : "";
+      throw conflict(
+        `The skills catalog lists ${candidates.size} different skills named ${query.name}. Choose one by its repository:\n${listed.join("\n")}${more}`,
+      );
+    }
+    const [match] = [...candidates.values()];
+    const url = match === undefined ? null : githubSkillUrl(match.source);
+    if (match === undefined || url === null) {
       throw rejected(
-        `The Vercel skills catalog lists ${query.name}, but not from a GitHub owner/repo Arsenal can clone.`,
+        `The skills catalog lists ${query.name}, but not from a GitHub owner/repo Arsenal can clone.`,
       );
     }
-    const url = githubSkillUrl(match.source);
-    if (url === null) {
-      return null;
-    }
-    const skillId = assertSkillId(match.skillId);
-    const warnings: string[] = [];
-    if (exact.length > 1) {
-      warnings.push(
-        `Using ${match.source} (${skillId}), the most-installed Vercel skills match. ${exact.length - 1} other catalog entries share this name.`,
-      );
-    }
-    return { via: "vercel-skills", git: { url, skillId }, warnings };
+    return {
+      via: "vercel-skills",
+      git: { url, skillId: assertSkillId(match.skillId) },
+      warnings: [],
+    };
   },
 };

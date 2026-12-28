@@ -109,12 +109,32 @@ describe("resolveBareSkillName", () => {
     expect(resolved.directory).toBe(skill);
   });
 
-  it("uses the most-installed GitHub match when the skill is not on disk", async () => {
+  it("refuses to choose between different catalog skills that share a name", async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
-    const resolved = await resolveBareSkillName("find-skills", {
+    const attempt = resolveBareSkillName("find-skills", {
       cwd,
       env: {},
       fetch: fetchCatalog(catalog),
+    });
+
+    await expect(attempt).rejects.toMatchObject({ code: "conflict" });
+    const message = await attempt.catch((error: unknown) => (error as Error).message);
+    expect(message).toContain("3 different skills named find-skills");
+    expect(message).toContain(
+      "arsenal install https://github.com/vercel-labs/skills --skill find-skills",
+    );
+    expect(message).toContain(
+      "arsenal install https://github.com/other/skills --skill find-skills",
+    );
+  });
+
+  it("installs the only catalog skill with a name, even when it is listed twice", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "arsenal-name-"));
+    const only = catalog.skills[1]!;
+    const resolved = await resolveBareSkillName("find-skills", {
+      cwd,
+      env: {},
+      fetch: fetchCatalog({ skills: [only, { ...only, installs: 5 }] }),
     });
 
     expect(resolved.via).toBe("vercel-skills");
@@ -122,7 +142,7 @@ describe("resolveBareSkillName", () => {
       url: "https://github.com/vercel-labs/skills",
       skillId: "find-skills",
     });
-    expect(resolved.warnings[0]).toContain("vercel-labs/skills");
+    expect(resolved.warnings).toEqual([]);
   });
 
   it("falls back to ./skills/<name> when the catalog has no exact match", async () => {

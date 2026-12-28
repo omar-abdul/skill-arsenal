@@ -49,7 +49,7 @@ If you use the same 10–20 (or more) skills across projects, keep them once in 
    npx --yes skill-arsenal@latest list
    ```
 
-   A bare ID uses an exact skills.sh match and clones the most-installed GitHub source when multiple entries match. Check the reported source; for a specific repository, use its Git URL and `--skill <id>` instead. Catalog lookup needs a network connection, but skills already in your library can be used offline.
+   A bare ID installs the skills.sh entry with exactly that name. If different repositories publish skills with that name, Arsenal does not guess: it lists them and exits with a conflict, and you install the one you trust by its Git URL and `--skill <id>`. Catalog lookup needs a network connection, but skills already in your library can be used offline.
 
 **In the next project**, copy only what is relevant, or install Skill Finder so your agent can consult the library as it works:
 
@@ -72,10 +72,12 @@ On the other machine, run `setup --repo <same-git-url>` and `pull`. Neither publ
 
 ## Add a skill to your library
 
-A bare name is fetched from the [skills.sh](https://skills.sh) catalog and cloned from the most-installed GitHub match:
+A bare name is looked up in the [skills.sh](https://skills.sh) catalog and cloned from GitHub when exactly one repository publishes a skill with that name. When several do, Arsenal lists them and exits with a conflict (exit 4) instead of picking one; choose a repository and install it by URL:
 
 ```sh
 npx --yes skill-arsenal@latest install find-skills
+# If several repositories publish find-skills, pick one from the list Arsenal prints:
+npx --yes skill-arsenal@latest install https://github.com/vercel-labs/skills --skill find-skills
 ```
 
 A folder that already contains `SKILL.md` is copied from disk. The path may be a symlink to a skill directory (for example a project skill installed by `npx skills`); Arsenal follows that link and copies regular file bytes into the library without storing symlinks. When a nearby `skills-lock.json` or `.skill-lock.json` lists the skill, the library lock records the Git provenance from that entry; otherwise the source stays `local`. For a bare name, Arsenal checks `./skills/<name>`, `./<name>`, and the project's agent skill folders (such as `.agents/skills/<name>` or `.claude/skills/<name>`, where `npx skills` installs) before it calls the catalog, so a skill you already have is adopted with any edits you made. If two agent folders hold different copies, pass the folder path to choose one:
