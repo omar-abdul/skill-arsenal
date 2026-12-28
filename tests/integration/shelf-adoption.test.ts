@@ -383,6 +383,21 @@ describe("skills-lock provenance on path install", () => {
     expect((await libraryRecord(home, "malformed-skill")).source).toEqual({ kind: "local" });
     io.out = "";
 
+    // Reached through a linked folder (like macOS /var -> /private/var), the same bad lockfile has
+    // two spellings and is still reported once.
+    const alias = path.join(await tempDir(), "alias");
+    await symlink(project, alias, "junction");
+    const aliased = path.join(alias, "aliased-skill");
+    await writeValidSkill(aliased, "aliased-skill");
+    expect(await run(["node", "arsenal", "install", aliased, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    const aliasedResult = JSON.parse(io.out) as { warnings: string[] };
+    expect(aliasedResult.warnings.filter((warning) => warning.includes("malformed"))).toEqual([
+      `Ignored malformed skills-lock.json at ${path.join(alias, "skills-lock.json")}.`,
+    ]);
+    io.out = "";
+
     const credSkill = path.join(project, "cred-skill");
     await writeValidSkill(credSkill, "cred-skill");
     await writeFile(

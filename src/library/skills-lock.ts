@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
@@ -79,9 +79,15 @@ async function readLockText(lockPath: string): Promise<string | null> {
   }
 }
 
+/**
+ * `examined` holds the real paths of lockfiles already read. The typed path and the resolved path
+ * often reach the same file under different spellings (macOS /var and /private/var, Windows short
+ * names), and each file must be read and reported once.
+ */
 async function readNearestLockEntry(
   startPath: string,
   skillId: string,
+  examined: Set<string>,
 ): Promise<{ entry?: z.infer<typeof skillsLockEntrySchema>; warnings: string[] }> {
   const warnings: string[] = [];
   for await (const directory of lockSearchDirectories(startPath)) {
@@ -91,6 +97,11 @@ async function readNearestLockEntry(
       if (text === null) {
         continue;
       }
+      const realLockPath = await realpath(lockPath);
+      if (examined.has(realLockPath)) {
+        continue;
+      }
+      examined.add(realLockPath);
       let parsed: unknown;
       try {
         parsed = JSON.parse(text);
@@ -205,14 +216,18 @@ export async function resolveSkillsLockProvenance(input: {
   resolvedSkillDirectory: string;
   skillId: string;
 }): Promise<{ source: GitSource | null; warnings: string[] }> {
-  const userHit = await readNearestLockEntry(input.userSuppliedPath, input.skillId);
+  const examined = new Set<string>();
+  const userHit = await readNearestLockEntry(input.userSuppliedPath, input.skillId, examined);
   const warnings = [...userHit.warnings];
 
   let entry = userHit.entry;
   if (entry === undefined) {
-    const resolvedHit = await readNearestLockEntry(input.resolvedSkillDirectory, input.skillId);
-    // Both walks often pass the same directories; report each bad lockfile once.
-    warnings.push(...resolvedHit.warnings.filter((warning) => !warnings.includes(warning)));
+    const resolvedHit = await readNearestLockEntry(
+      input.resolvedSkillDirectory,
+      input.skillId,
+      examined,
+    );
+    warnings.push(...resolvedHit.warnings);
     entry = resolvedHit.entry;
   }
 
