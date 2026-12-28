@@ -352,6 +352,21 @@ describe("skills-lock provenance on path install", () => {
       ExitCode.success,
     );
     expect((await libraryRecord(home, "local-only")).source).toEqual({ kind: "local" });
+    // Missing lockfiles are not malformed ones.
+    expect((JSON.parse(io.out) as { warnings: string[] }).warnings).toEqual([]);
+    io.out = "";
+
+    // A lockfile above the enclosing Git root belongs to another tree.
+    const outer = await tempDir();
+    await writeFile(path.join(outer, "skills-lock.json"), "{ not-json", "utf8");
+    const repo = path.join(outer, "repo");
+    await mkdir(path.join(repo, ".git"), { recursive: true });
+    const inRepo = path.join(repo, "in-repo");
+    await writeValidSkill(inRepo, "in-repo");
+    expect(await run(["node", "arsenal", "install", inRepo, "--json"], runtime)).toBe(
+      ExitCode.success,
+    );
+    expect((JSON.parse(io.out) as { warnings: string[] }).warnings).toEqual([]);
     io.out = "";
 
     const malformed = path.join(project, "malformed-skill");
@@ -362,6 +377,9 @@ describe("skills-lock provenance on path install", () => {
     );
     const malformedResult = JSON.parse(io.out) as { ok: boolean; warnings: string[] };
     expect(malformedResult.ok).toBe(true);
+    expect(malformedResult.warnings.filter((warning) => warning.includes("malformed"))).toEqual([
+      `Ignored malformed skills-lock.json at ${path.join(project, "skills-lock.json")}.`,
+    ]);
     expect((await libraryRecord(home, "malformed-skill")).source).toEqual({ kind: "local" });
     io.out = "";
 

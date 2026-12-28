@@ -1,6 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { isNodeError } from "../domain/errors.js";
 import type { LibrarySkillRecord } from "../domain/schemas.js";
 
 type GitSource = Extract<LibrarySkillRecord["source"], { kind: "git" }>;
@@ -27,13 +29,34 @@ const skillsLockSchema = z
 
 const commitPattern = /^[0-9a-f]{7,40}$/i;
 
-function* parentDirectories(start: string): Generator<string> {
+async function isRepositoryRoot(directory: string): Promise<boolean> {
+  try {
+    await lstat(path.join(directory, ".git"));
+    return true;
+  } catch (error: unknown) {
+    if (isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR")) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/**
+ * The start directory and its parents, up to and including the enclosing Git repository root or
+ * the user's home directory. A lockfile further up belongs to an unrelated tree and must not
+ * supply provenance.
+ */
+async function* lockSearchDirectories(start: string): AsyncGenerator<string> {
+  const home = path.resolve(homedir());
   let current = path.resolve(start);
   for (;;) {
     yield current;
+    if (current === home || (await isRepositoryRoot(current))) {
+      return;
+    }
     const parent = path.dirname(current);
     if (parent === current) {
-      break;
+      return;
     }
     current = parent;
   }
@@ -41,17 +64,36 @@ function* parentDirectories(start: string): Generator<string> {
 
 const lockFileNames = ["skills-lock.json", ".skill-lock.json"] as const;
 
+async function readLockText(lockPath: string): Promise<string | null> {
+  try {
+    return await readFile(lockPath, "utf8");
+  } catch (error: unknown) {
+    if (
+      isNodeError(error, "ENOENT") ||
+      isNodeError(error, "ENOTDIR") ||
+      isNodeError(error, "EISDIR")
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 async function readNearestLockEntry(
   startPath: string,
   skillId: string,
 ): Promise<{ entry?: z.infer<typeof skillsLockEntrySchema>; warnings: string[] }> {
   const warnings: string[] = [];
-  for (const directory of parentDirectories(startPath)) {
+  for await (const directory of lockSearchDirectories(startPath)) {
     for (const fileName of lockFileNames) {
       const lockPath = path.join(directory, fileName);
+      const text = await readLockText(lockPath);
+      if (text === null) {
+        continue;
+      }
       let parsed: unknown;
       try {
-        parsed = JSON.parse(await readFile(lockPath, "utf8"));
+        parsed = JSON.parse(text);
       } catch {
         warnings.push(`Ignored malformed ${fileName} at ${lockPath}.`);
         continue;
@@ -169,7 +211,8 @@ export async function resolveSkillsLockProvenance(input: {
   let entry = userHit.entry;
   if (entry === undefined) {
     const resolvedHit = await readNearestLockEntry(input.resolvedSkillDirectory, input.skillId);
-    warnings.push(...resolvedHit.warnings);
+    // Both walks often pass the same directories; report each bad lockfile once.
+    warnings.push(...resolvedHit.warnings.filter((warning) => !warnings.includes(warning)));
     entry = resolvedHit.entry;
   }
 
