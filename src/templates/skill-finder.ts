@@ -22,7 +22,7 @@ description: Discover and install missing project-relevant development skills fr
 
 1. Inspect existing project skills first. Prefer their instructions and versions.
 2. Before the task, check the Arsenal registry. It holds a reference for each skill in the personal library. Run \`${command} list --json --non-interactive\` and read every id and description. ${offline}
-3. If this task needs a listed skill, or could use one, and that skill is not already in the project, pull it in with \`${command} get <skill-id> --agent <current-agent> --json --non-interactive\`.
+3. If this task needs a listed skill and that skill is not already in the project, pull it in with \`${command} get <skill-id> --agent <agent-id> --json --non-interactive\`. Use the \`<agent-id>\` for the agent you are: \`claude-code\` for Claude Code, \`codex\` for Codex, \`cursor\` for Cursor, \`pi\` for Pi, or \`agents\` for any other agent that reads \`.agents/skills\`.
 4. Read SKILL.md from the returned project-local path and relevant supporting references. Do not substitute a global version for a project version.
 5. Continue the original task. Report installed files so the developer can review and commit them.
 

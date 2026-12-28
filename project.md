@@ -540,7 +540,11 @@ repairs the cache; no project Finder rewrite is needed for library changes.
 The selected CLI runner is recorded in the project skill; changing it requires
 an explicit `init --replace`. The npx runner uses `skill-arsenal@latest`, so a
 new CLI release needs no Finder rewrite and must stay backward compatible with
-the commands the Finder uses.
+the commands the Finder uses. A release may still improve the Finder or `AGENTS.md`
+block wording (decided 2026-12-28). Existing projects keep their text, which
+must keep working; `init` reports the older text as a conflict, because it
+cannot be told apart from a local edit, and `init --replace` adopts the new
+text.
 
 ### Runner versioning policy
 
@@ -580,9 +584,11 @@ description: Discover and install missing project-relevant development skills fr
    `list --json --non-interactive` command and read every id and description.
    If that command fails, continue with skills already in the project. Do not
    substitute a different package or executable.
-3. If this task needs a listed skill, or could use one, and that skill is not
-   already in the project, pull it in with `get <skill-id> --agent
-   <current-agent> --json --non-interactive`.
+3. If this task needs a listed skill and that skill is not already in the
+   project, pull it in with `get <skill-id> --agent <agent-id> --json
+   --non-interactive`, naming the agent's id (`claude-code`, `codex`,
+   `cursor`, `pi`, or `agents` for any other agent that reads
+   `.agents/skills`).
 4. Read SKILL.md from the returned project-local path and relevant supporting
    references. Do not substitute a global version for a project version.
 5. Continue the original task. Report installed files so the developer can

@@ -86,7 +86,7 @@ export async function initProject(input: {
           status = "unchanged";
         } else if (!input.replace) {
           throw conflict(
-            "Project Skill Finder differs from the bundled copy. Pass --replace to overwrite it.",
+            "Project Skill Finder differs from the bundled copy: it was edited, or an earlier Arsenal release wrote it. Review it, then pass --replace to overwrite it.",
           );
         }
       }

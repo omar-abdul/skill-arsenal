@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { agentIds } from "../../src/agents/adapters.js";
+import { agentsBlockText } from "../../src/templates/agents-block.js";
 import { skillFinderMarkdown } from "../../src/templates/skill-finder.js";
 
 describe("Skill Finder CLI runner", () => {
@@ -16,5 +18,17 @@ describe("Skill Finder CLI runner", () => {
     const markdown = skillFinderMarkdown("local");
     expect(markdown).toContain("`arsenal list --json --non-interactive`");
     expect(markdown).not.toContain("npx");
+  });
+
+  it("names every supported agent id and only asks for skills the task needs", () => {
+    for (const runner of ["npx", "local"] as const) {
+      const markdown = skillFinderMarkdown(runner);
+      for (const agentId of agentIds) {
+        expect(markdown).toContain(`\`${agentId}\``);
+      }
+      expect(markdown).toContain("--agent <agent-id>");
+      expect(markdown).not.toContain("could use one");
+      expect(agentsBlockText(runner)).not.toContain("could use one");
+    }
   });
 });

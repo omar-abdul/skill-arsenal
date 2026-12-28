@@ -55,7 +55,7 @@ export async function syncProjectAgentsMd(input: {
 
   if (!input.replace) {
     throw conflict(
-      "Project AGENTS.md Arsenal block differs from the bundled copy. Pass --replace to refresh it.",
+      "Project AGENTS.md Arsenal block differs from the bundled copy: it was edited, or an earlier Arsenal release wrote it. Review it, then pass --replace to refresh it.",
     );
   }
 
