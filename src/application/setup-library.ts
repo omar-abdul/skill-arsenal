@@ -27,7 +27,7 @@ function validatedRemoteUrl(value: string): string {
   return url;
 }
 
-async function assertLibraryIsNotLink(root: string): Promise<void> {
+export async function assertLibraryIsNotLink(root: string): Promise<void> {
   try {
     if ((await lstat(root)).isSymbolicLink()) {
       throw rejected("The library directory must not be a symlink.");
@@ -39,7 +39,7 @@ async function assertLibraryIsNotLink(root: string): Promise<void> {
   }
 }
 
-async function hasOwnGitDirectory(root: string): Promise<boolean> {
+export async function hasOwnGitDirectory(root: string): Promise<boolean> {
   try {
     const info = await lstat(path.join(root, ".git"));
     if (!info.isDirectory() || info.isSymbolicLink()) {

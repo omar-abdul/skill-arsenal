@@ -154,6 +154,7 @@ functionality.
 | `arsenal update [name]`                   | Explicitly update project copies from global inventory       |
 | `arsenal update --global [name]`          | Fetch upstream revisions into global inventory               |
 | `arsenal reindex`                         | Rebuild generated local catalog                              |
+| `arsenal remote`                          | Show configured personal library remotes (read-only)         |
 | `arsenal push`                            | Commit approved library changes and push personal Git remote |
 | `arsenal pull`                            | Retrieve and merge personal library changes safely           |
 | `arsenal status`                          | Show library, project and sync state                         |
@@ -166,7 +167,7 @@ functionality.
 
 The `arsenal` executable can be run as `npx --yes skill-arsenal@latest`; a global install is optional. The explicit `@latest` makes npx resolve the newest published release rather than reuse an older cached copy. `init` defaults to a Finder using that `@latest` npx command, and `init --runner local` generates an existing-executable-only Finder. Agents therefore always run the newest CLI: each release must keep the commands, flags and JSON contracts that Finder and `AGENTS.md` rely on working, adding backward-compatible handling instead of depending on a project-pinned version. From 1.0 the runner pins the major version instead; see the runner versioning policy in §8. Changing the Finder runner requires `init --replace` and selecting all previously installed agent targets; it must not make the lockfile claim unchanged targets were upgraded. npx package downloads require developer approval in agent-driven workflows and may not work offline; cached npm packages are not an offline guarantee.
 
-Personal remote setup accepts `--repo <url>` (defaults to `origin`), `-n, --name <remote>` to add another remote, and `--replace-remote` to explicitly change a remote URL. Remote names are lowercase slugs. `push [remote]` and `pull [remote]` default to `origin` when omitted. Changing a URL alone must never change which remote is selected for synchronization.
+Personal remote setup accepts `--repo <url>` (defaults to `origin`), `-n, --name <remote>` to add another remote, and `--replace-remote` to explicitly change a remote URL. Remote names are lowercase slugs. `push [remote]` and `pull [remote]` default to `origin` when omitted. Changing a URL alone must never change which remote is selected for synchronization. `remote` lists configured remotes without creating storage or contacting a server, masks anything in a URL that could be a credential, and succeeds with an empty list when none is configured. JSON data is `{ remotes: [{ name, urls, pushUrls }] }`.
 
 Common flags: `--json`, `--non-interactive`, `--dry-run`, `--agent <id>`
 (repeatable), `--project-dir <path>`, `--yes` where supported. `--yes` is not

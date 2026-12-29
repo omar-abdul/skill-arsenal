@@ -6,6 +6,7 @@ import { executeCommand } from "../output/present.js";
 import { resolveAgentIds, resolveProjectAgentIds } from "../application/agents.js";
 import { getSkills } from "../application/get-skills.js";
 import { initProject } from "../application/init-project.js";
+import { listRemotes } from "../application/list-remotes.js";
 import { removeProjectSkill } from "../application/remove-project.js";
 import { projectStatusForAgents } from "../application/status.js";
 import { pushLibrary } from "../application/push-library.js";
@@ -87,6 +88,30 @@ export function registerCommands(program: Command, runtime: Runtime): void {
             remoteConfigured: result.remoteConfigured,
             remoteReplaced: result.remoteReplaced,
           },
+        };
+      });
+    });
+
+  program
+    .command("remote")
+    .description("Show the Git remotes configured for the personal library")
+    .action(async () => {
+      const { json } = globals();
+      await executeCommand(runtime, json, async () => {
+        const remotes = await listRemotes({
+          home: resolveArsenalHome(runtime.env, runtime.cwd),
+        });
+        const lines = remotes.flatMap(({ name, urls, pushUrls }) => [
+          ...urls.map((url) => `${name}\t${url}`),
+          ...pushUrls.map((url) => `${name}\t${url}\t(push)`),
+        ]);
+        return {
+          human:
+            lines.length === 0
+              ? "No remote is configured. Run arsenal setup --repo <url> to add one.\n"
+              : textBlock(lines),
+          warnings: [],
+          data: { remotes },
         };
       });
     });

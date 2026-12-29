@@ -88,3 +88,37 @@ export function assertGitRef(ref: string): string {
   }
   return ref;
 }
+
+/**
+ * A configured remote made safe to print. Remotes added outside Arsenal may carry tokens in the
+ * user, password, query or a remote-helper address, so anything that could be a secret is masked.
+ */
+export function redactRemoteUrl(value: string): string {
+  const helper = /^([A-Za-z0-9+.-]+)::/.exec(value)?.[1];
+  if (helper !== undefined) {
+    return `${helper}::***`;
+  }
+  if (value.includes("://")) {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      return "***";
+    }
+    const sshUser = url.protocol === "ssh:" && url.username === "git";
+    if (url.password === "" && (url.username === "" || sshUser) && !url.search && !url.hash) {
+      return value;
+    }
+    if (!sshUser && url.username !== "") {
+      url.username = "***";
+    }
+    url.password = "";
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  }
+  // scp-like `user@host:path`; a separator before the last @ means it is a local path instead.
+  return value.replace(/^([^/\\]+)@(?=[^@]*:)/, (match, user: string) =>
+    user === "git" ? match : "***@",
+  );
+}
